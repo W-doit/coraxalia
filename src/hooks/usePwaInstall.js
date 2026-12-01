@@ -1,60 +1,90 @@
 import { useCallback, useEffect, useState } from "react";
-import { isIos, isStandaloneDisplay } from "../utils/pwa";
-
-let deferredPromptGlobal = null;
+import {
+  clearDeferredInstallPrompt,
+  getDeferredInstallPrompt,
+  isAndroid,
+  isIos,
+  isStandaloneDisplay,
+  needsManualInstall,
+  onInstallPromptChange,
+} from "../utils/pwa";
 
 export default function usePwaInstall() {
-  const [canInstall, setCanInstall] = useState(false);
+  const [canInstall, setCanInstall] = useState(
+    () => Boolean(getDeferredInstallPrompt()) && !isStandaloneDisplay()
+  );
   const [installed, setInstalled] = useState(isStandaloneDisplay());
-  const [iosHint, setIosHint] = useState(false);
+  const [showManualHelp, setShowManualHelp] = useState(false);
 
   useEffect(() => {
-    const onBeforeInstall = (event) => {
-      event.preventDefault();
-      deferredPromptGlobal = event;
-      setCanInstall(true);
+    if (isStandaloneDisplay()) {
+      setInstalled(true);
+      setCanInstall(false);
+    }
+
+    const sync = (prompt) => {
+      setCanInstall(Boolean(prompt) && !isStandaloneDisplay());
+      if (prompt) setShowManualHelp(false);
     };
+
+    // Pick up prompt captured before this hook mounted (login → dashboard)
+    sync(getDeferredInstallPrompt());
+
+    const unsubscribe = onInstallPromptChange(sync);
 
     const onInstalled = () => {
-      deferredPromptGlobal = null;
+      clearDeferredInstallPrompt();
       setCanInstall(false);
       setInstalled(true);
+      setShowManualHelp(false);
     };
-
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
 
-    if (isStandaloneDisplay()) setInstalled(true);
-    if (isIos() && !isStandaloneDisplay()) setIosHint(true);
-
     return () => {
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      unsubscribe();
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
 
   const promptInstall = useCallback(async () => {
-    if (deferredPromptGlobal) {
-      deferredPromptGlobal.prompt();
-      const result = await deferredPromptGlobal.userChoice;
-      deferredPromptGlobal = null;
-      setCanInstall(false);
-      return result?.outcome === "accepted";
+    if (isStandaloneDisplay()) {
+      setInstalled(true);
+      return true;
     }
 
-    if (isIos()) {
-      setIosHint(true);
-      return false;
+    const deferred = getDeferredInstallPrompt();
+    if (deferred) {
+      try {
+        deferred.prompt();
+        const result = await deferred.userChoice;
+        clearDeferredInstallPrompt();
+        setCanInstall(false);
+        if (result?.outcome === "accepted") {
+          setInstalled(true);
+          return true;
+        }
+        // User dismissed — they can still install from Chrome menu
+        setShowManualHelp(true);
+        return false;
+      } catch {
+        clearDeferredInstallPrompt();
+        setCanInstall(false);
+      }
     }
 
+    // No deferred prompt yet (common after login on Android) — show Chrome steps
+    setShowManualHelp(true);
     return false;
   }, []);
 
   return {
     canInstall: canInstall && !installed,
     installed,
-    iosHint: iosHint && !installed,
-    promptInstall,
+    showManualHelp: showManualHelp && !installed,
+    needsManualHelp: (needsManualInstall() || showManualHelp) && !installed,
     isIos: isIos(),
+    isAndroid: isAndroid(),
+    promptInstall,
+    dismissManualHelp: () => setShowManualHelp(false),
   };
 }
