@@ -1,0 +1,300 @@
+import { scoresCatalog } from "../data/scores";
+import { supabase } from "../supabase/client";
+
+const PIECES_KEY = "coraxalia_repertoire_pieces_v1";
+const NOTES_KEY = "coraxalia_piece_notes_v1";
+
+function titleKey(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function sortByTitle(pieces) {
+  return [...pieces].sort((a, b) =>
+    String(a.title).localeCompare(String(b.title), "es", { sensitivity: "base" })
+  );
+}
+
+function readLocal(key, fallback = []) {
+  try {
+    return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocal(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+export async function getChoirIdForCurrentUser() {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { userId: null, choirId: null, isAdmin: false };
+  }
+  const { data } = await supabase
+    .from("users")
+    .select("choir_id, role, id")
+    .eq("id", user.id)
+    .maybeSingle();
+  return {
+    userId: user.id,
+    choirId: data?.choir_id || null,
+    isAdmin: data?.role === "admin",
+  };
+}
+
+let seedInFlight = null;
+
+function dedupeByTitle(pieces) {
+  const seen = new Set();
+  const out = [];
+  for (const piece of pieces) {
+    const key = titleKey(piece.title);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(piece);
+  }
+  return out;
+}
+
+function seedLocalCatalog(userId) {
+  const seeded = [];
+  const local = readLocal(PIECES_KEY);
+  const existing = new Set(local.map((p) => titleKey(p.title)));
+  for (const score of scoresCatalog) {
+    if (!score.scoreUrl || existing.has(titleKey(score.title))) continue;
+    const row = {
+      id: crypto.randomUUID(),
+      choir_id: null,
+      category: score.category,
+      title: score.title,
+      composer: score.composer || "",
+      drive_file_url: score.scoreUrl,
+      created_at: new Date().toISOString(),
+      created_by: userId || null,
+    };
+    local.push(row);
+    seeded.push(row);
+  }
+  if (seeded.length) writeLocal(PIECES_KEY, local);
+  return { seeded, source: "local" };
+}
+
+/**
+ * Insert catalog scores that are missing for this choir.
+ * Safe to call repeatedly — skips titles that already exist.
+ */
+export async function seedCatalogPieces({ choirId, userId } = {}) {
+  if (seedInFlight) return seedInFlight;
+
+  seedInFlight = (async () => {
+    if (!choirId) return seedLocalCatalog(userId);
+
+    const { data: existingRows, error: listError } = await supabase
+      .from("repertoire_pieces")
+      .select("id, title, created_at")
+      .eq("choir_id", choirId)
+      .order("created_at", { ascending: true });
+
+    if (listError) return seedLocalCatalog(userId);
+
+    // Drop accidental duplicate titles (e.g. Strict Mode double-seed)
+    const deleteIds = [];
+    const seenTitles = new Set();
+    for (const row of existingRows || []) {
+      const key = titleKey(row.title);
+      if (seenTitles.has(key)) deleteIds.push(row.id);
+      else seenTitles.add(key);
+    }
+    if (deleteIds.length) {
+      await supabase.from("repertoire_pieces").delete().in("id", deleteIds);
+    }
+
+    const toInsert = scoresCatalog
+      .filter((s) => s.scoreUrl && !seenTitles.has(titleKey(s.title)))
+      .map((s) => ({
+        choir_id: choirId,
+        category: s.category,
+        title: s.title,
+        composer: s.composer || "",
+        drive_file_url: s.scoreUrl,
+        created_by: userId || null,
+      }));
+
+    if (!toInsert.length) return { seeded: [], source: "supabase" };
+
+    const { data, error } = await supabase
+      .from("repertoire_pieces")
+      .insert(toInsert)
+      .select("*");
+
+    if (error) return seedLocalCatalog(userId);
+
+    return { seeded: data || [], source: "supabase" };
+  })().finally(() => {
+    seedInFlight = null;
+  });
+
+  return seedInFlight;
+}
+
+export async function listPieces(choirId, category) {
+  if (choirId) {
+    let q = supabase
+      .from("repertoire_pieces")
+      .select("*")
+      .eq("choir_id", choirId)
+      .order("title");
+    if (category) q = q.eq("category", category);
+    const { data, error } = await q;
+    if (!error && data && data.length > 0) {
+      return { pieces: sortByTitle(dedupeByTitle(data)), source: "supabase" };
+    }
+  }
+
+  let pieces = readLocal(PIECES_KEY).filter(
+    (p) => !choirId || p.choir_id === choirId || !p.choir_id
+  );
+  if (category) pieces = pieces.filter((p) => p.category === category);
+
+  // If local is also empty, surface catalog titles so members still see the list
+  if (pieces.length === 0) {
+    pieces = scoresCatalog
+      .filter((s) => s.scoreUrl && (!category || s.category === category))
+      .map((s) => ({
+        id: `catalog-${titleKey(s.title).replace(/\s+/g, "-")}`,
+        choir_id: choirId,
+        category: s.category,
+        title: s.title,
+        composer: s.composer || "",
+        drive_file_url: s.scoreUrl,
+        created_at: null,
+        created_by: null,
+      }));
+  }
+
+  return { pieces: sortByTitle(dedupeByTitle(pieces)), source: "local" };
+}
+
+export async function addPiece({
+  choirId,
+  userId,
+  category,
+  title,
+  composer,
+  drive_file_url,
+}) {
+  const row = {
+    id: crypto.randomUUID(),
+    choir_id: choirId,
+    category,
+    title,
+    composer: composer || "",
+    drive_file_url,
+    created_at: new Date().toISOString(),
+    created_by: userId,
+  };
+
+  if (choirId) {
+    const { data, error } = await supabase
+      .from("repertoire_pieces")
+      .insert([
+        {
+          choir_id: choirId,
+          category,
+          title,
+          composer: composer || "",
+          drive_file_url,
+          created_by: userId,
+        },
+      ])
+      .select("*")
+      .single();
+    if (!error && data) return { piece: data, source: "supabase" };
+  }
+
+  const all = readLocal(PIECES_KEY);
+  all.push(row);
+  writeLocal(PIECES_KEY, all);
+  return { piece: row, source: "local" };
+}
+
+export async function deletePiece(pieceId, choirId) {
+  if (choirId) {
+    const { error } = await supabase
+      .from("repertoire_pieces")
+      .delete()
+      .eq("id", pieceId);
+    if (!error) return { source: "supabase" };
+  }
+  writeLocal(
+    PIECES_KEY,
+    readLocal(PIECES_KEY).filter((p) => p.id !== pieceId)
+  );
+  writeLocal(
+    NOTES_KEY,
+    readLocal(NOTES_KEY).filter((n) => n.piece_id !== pieceId)
+  );
+  return { source: "local" };
+}
+
+export async function listNotes(pieceId) {
+  if (pieceId && !String(pieceId).startsWith("local-")) {
+    const { data, error } = await supabase
+      .from("piece_notes")
+      .select("*")
+      .eq("piece_id", pieceId)
+      .order("created_at", { ascending: true });
+    if (!error && data) return { notes: data, source: "supabase" };
+  }
+
+  const notes = readLocal(NOTES_KEY)
+    .filter((n) => n.piece_id === pieceId)
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  return { notes, source: "local" };
+}
+
+export async function addNote({ pieceId, userId, content }) {
+  const row = {
+    id: crypto.randomUUID(),
+    piece_id: pieceId,
+    content,
+    created_at: new Date().toISOString(),
+    created_by: userId,
+  };
+
+  const { data, error } = await supabase
+    .from("piece_notes")
+    .insert([
+      {
+        piece_id: pieceId,
+        content,
+        created_by: userId,
+      },
+    ])
+    .select("*")
+    .single();
+  if (!error && data) return { note: data, source: "supabase" };
+
+  const all = readLocal(NOTES_KEY);
+  all.push(row);
+  writeLocal(NOTES_KEY, all);
+  return { note: row, source: "local" };
+}
+
+export async function deleteNote(noteId) {
+  const { error } = await supabase.from("piece_notes").delete().eq("id", noteId);
+  if (!error) return { source: "supabase" };
+
+  writeLocal(
+    NOTES_KEY,
+    readLocal(NOTES_KEY).filter((n) => n.id !== noteId)
+  );
+  return { source: "local" };
+}
