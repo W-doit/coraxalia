@@ -7,13 +7,15 @@ import "./i18n";
 
 import { createClient } from '@supabase/supabase-js';
 import { SessionContextProvider } from '@supabase/auth-helpers-react';
-import { registerServiceWorker } from './utils/pwa';
+import { captureInstallPromptEarly, registerServiceWorker } from './utils/pwa';
 
 const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
 const supabasePublishableKey = process.env.REACT_APP_SUPABASE_PUBLISHABLE_KEY;
 
 const supabase = createClient(supabaseUrl, supabasePublishableKey);
 
+// Capture Android Chrome install prompt before login / dashboard mount
+captureInstallPromptEarly();
 registerServiceWorker();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
