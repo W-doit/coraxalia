@@ -4,6 +4,8 @@ import Home from './HomePage/HomePage'
 import JoinChoir from './JoinChoir/JoinChoir'
 import ChooseChoir from './ChooseChoir/ChooseChoir'
 import CreateChoir from './CreateChoir/CreateChoir'
+import AppEntry from './AppEntry/AppEntry'
+import AuthCallback from './AuthCallback/AuthCallback'
 
 
 export{
@@ -12,5 +14,7 @@ Register,
 Home,
 JoinChoir,
 ChooseChoir,
-CreateChoir
+CreateChoir,
+AppEntry,
+AuthCallback
 }

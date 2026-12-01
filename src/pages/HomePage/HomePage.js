@@ -8,12 +8,21 @@ const Home = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
 
-  const handleLoginRedirect = () => {
-    navigate(`/login`);
+  const handleLoginRedirect = (choirName, role) => {
+    localStorage.setItem(
+      "coraxalia_choir_intent",
+      JSON.stringify({ choirName, role, createOwn: false })
+    );
+    navigate(`/login?choir=${encodeURIComponent(choirName)}&role=${role}`);
   };
+
   const handleRegisterAdminRedirect = () => {
+    localStorage.setItem(
+      "coraxalia_choir_intent",
+      JSON.stringify({ createOwn: true })
+    );
     navigate(`/register`);
-  }
+  };
 
   return (
     <div className="font-sans scroll-smooth bg-gray-50 text-black">
@@ -66,8 +75,8 @@ const Home = () => {
         <h3 className="text-3xl font-semibold text-center mb-12">
           {t("choirs.title")}
         </h3>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
-          {["Coraxalia", "Melodia Voices", "Harmony Waves"].map((choir, i) => (
+        <div className="max-w-sm mx-auto">
+          {["Coraxalia"].map((choir, i) => (
             <motion.div
               key={choir}
               initial={{ opacity: 0, scale: 0.95 }}
@@ -136,14 +145,14 @@ const Home = () => {
         <p className="text-gray-600 mb-2">
           {t("contact.email")}:{" "}
           <a
-            href="mailto:support@choirconnect.com"
+            href="mailto:hey@wdoit.es"
             className="text-black underline hover:text-gray-700"
           >
-            support@Notae.com
+            hey@wdoit.es
           </a>
         </p>
         <p className="text-gray-600">
-          {t("contact.phone")}: +1 (123) 456-7890
+          {t("contact.phone")}: 34 614 46 98 86
         </p>
       </section>
 

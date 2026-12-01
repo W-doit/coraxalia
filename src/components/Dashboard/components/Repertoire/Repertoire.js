@@ -1,106 +1,34 @@
 import { FileText, FolderOpen, ExternalLink, PlusCircle, X } from "lucide-react";
 import { useState, useEffect } from "react";
+import {
+  SCORES_DRIVE_FOLDER,
+  getCategoryFolderUrl,
+  repertoireFolders,
+  scoresCatalog,
+} from "../../../../data/scores";
 
-// Mock data with fake URLs
+const STORAGE_KEY = "repertoireData_v3";
+
 const initialRepertoire = [
   {
     category: "Navidad",
-    pieces: [
-      {
-        title: "Noche de Paz",
-        composer: "Franz Xaver Gruber",
-        year: 1818,
-        scoreUrl: "https://example.com/noche-de-paz-score.pdf",
-        filesUrl: "https://example.com/noche-de-paz-files.zip",
-      },
-      {
-        title: "Adeste Fideles",
-        composer: "John Francis Wade",
-        year: 1751,
-        scoreUrl: "https://example.com/adeste-fideles-score.pdf",
-        filesUrl: "https://example.com/adeste-fideles-files.zip",
-      },
-      {
-        title: "Jingle Bells",
-        composer: "James Lord Pierpont",
-        year: 1857,
-        scoreUrl: "https://example.com/jingle-bells-score.pdf",
-        filesUrl: "https://example.com/jingle-bells-files.zip",
-      },
-      {
-        title: "El Tamborilero",
-        composer: "Katherine Kennicott Davis",
-        year: 1941,
-        scoreUrl: "https://example.com/el-tamborilero-score.pdf",
-        filesUrl: "https://example.com/el-tamborilero-files.zip",
-      },
-    ],
+    pieces: scoresCatalog
+      .filter((s) => s.category === "Navidad")
+      .map((s) => ({
+        title: s.title,
+        composer: s.composer || "—",
+        year: "",
+        scoreUrl: s.scoreUrl || "",
+        filesUrl: "",
+      })),
   },
   {
-    category: "Clásico",
-    pieces: [
-      {
-        title: "Ave Maria",
-        composer: "Franz Schubert",
-        year: 1825,
-        scoreUrl: "https://example.com/ave-maria-score.pdf",
-        filesUrl: "https://example.com/ave-maria-files.zip",
-      },
-      {
-        title: "Aleluya (El Mesías)",
-        composer: "Georg Friedrich Händel",
-        year: 1741,
-        scoreUrl: "https://example.com/aleluya-score.pdf",
-        filesUrl: "https://example.com/aleluya-files.zip",
-      },
-      {
-        title: "Gloria in Excelsis Deo",
-        composer: "Antonio Vivaldi",
-        year: 1715,
-        scoreUrl: "https://example.com/gloria-score.pdf",
-        filesUrl: "https://example.com/gloria-files.zip",
-      },
-      {
-        title: "Lacrimosa (Réquiem)",
-        composer: "Wolfgang Amadeus Mozart",
-        year: 1791,
-        scoreUrl: "https://example.com/lacrimosa-score.pdf",
-        filesUrl: "https://example.com/lacrimosa-files.zip",
-      },
-    ],
+    category: "Sacro",
+    pieces: [],
   },
   {
-    category: "Popular",
-    pieces: [
-      {
-        title: "Bohemian Rhapsody",
-        composer: "Freddie Mercury",
-        year: 1975,
-        scoreUrl: "https://example.com/bohemian-score.pdf",
-        filesUrl: "https://example.com/bohemian-files.zip",
-      },
-      {
-        title: "Hallelujah",
-        composer: "Leonard Cohen",
-        year: 1984,
-        scoreUrl: "https://example.com/hallelujah-score.pdf",
-        filesUrl: "https://example.com/hallelujah-files.zip",
-      },
-      {
-        title: "The Sound of Silence",
-        composer: "Paul Simon",
-        year: 1964,
-        scoreUrl: "https://example.com/sound-of-silence-score.pdf",
-        filesUrl: "https://example.com/sound-of-silence-files.zip",
-      },
-      {
-        title: "Africa",
-        composer: "David Paich & Jeff Porcaro",
-        year: 1982,
-        scoreUrl: "https://example.com/africa-score.pdf",
-        filesUrl: "https://example.com/africa-files.zip",
-      },
-    ],
+    category: "No Sacro",
+    pieces: [],
   },
 ];
 
@@ -109,7 +37,7 @@ export default function Repertorio({ isAdmin = false }) {
   const [activeTab, setActiveTab] = useState("all");
   const [showModal, setShowModal] = useState(false);
   const [newPiece, setNewPiece] = useState({
-    category: "",
+    category: "Navidad",
     title: "",
     composer: "",
     year: "",
@@ -117,21 +45,19 @@ export default function Repertorio({ isAdmin = false }) {
     filesUrl: "",
   });
 
-  // ✅ Load from localStorage or fallback to default
   useEffect(() => {
-    const stored = localStorage.getItem("repertoireData");
+    const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       setRepertoire(JSON.parse(stored));
     } else {
       setRepertoire(initialRepertoire);
-      localStorage.setItem("repertoireData", JSON.stringify(initialRepertoire));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(initialRepertoire));
     }
   }, []);
 
-  // ✅ Save to localStorage whenever repertoire changes
   useEffect(() => {
     if (repertoire.length > 0) {
-      localStorage.setItem("repertoireData", JSON.stringify(repertoire));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(repertoire));
     }
   }, [repertoire]);
 
@@ -151,33 +77,27 @@ export default function Repertorio({ isAdmin = false }) {
       (c) => c.category.toLowerCase() === newPiece.category.toLowerCase()
     );
 
+    const piece = {
+      title: newPiece.title,
+      composer: newPiece.composer,
+      year: newPiece.year,
+      scoreUrl: newPiece.scoreUrl,
+      filesUrl: newPiece.filesUrl,
+    };
+
     if (categoryIndex !== -1) {
-      updated[categoryIndex].pieces.push({
-        title: newPiece.title,
-        composer: newPiece.composer,
-        year: newPiece.year,
-        scoreUrl: newPiece.scoreUrl,
-        filesUrl: newPiece.filesUrl,
-      });
+      updated[categoryIndex].pieces.push(piece);
     } else {
       updated.push({
         category: newPiece.category,
-        pieces: [
-          {
-            title: newPiece.title,
-            composer: newPiece.composer,
-            year: newPiece.year,
-            scoreUrl: newPiece.scoreUrl,
-            filesUrl: newPiece.filesUrl,
-          },
-        ],
+        pieces: [piece],
       });
     }
 
     setRepertoire(updated);
     setShowModal(false);
     setNewPiece({
-      category: "",
+      category: "Navidad",
       title: "",
       composer: "",
       year: "",
@@ -186,31 +106,62 @@ export default function Repertorio({ isAdmin = false }) {
     });
   };
 
-   return (
+  return (
     <div className="flex-1 space-y-4 p-3 sm:p-4 md:p-8 pt-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 flex-wrap">
-        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-center sm:text-left w-full sm:w-auto">
-          Repertorio
-        </h2>
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+            Repertorio
+          </h2>
+          <p className="text-sm text-gray-500 mt-1">
+            Las partituras viven en Google Drive. Abrir / editar allí (si tienes
+            permiso).
+          </p>
+        </div>
         <div className="flex flex-wrap items-center justify-center gap-2 w-full sm:w-auto">
           {isAdmin && (
             <button
               onClick={() => setShowModal(true)}
-              className="flex items-center justify-center py-2 px-4 md:pt-[5px] pt-[5px] h-[50px] pt-[5px] m-[7px] sm:h-auto sm:pt-0 sm:m-0 px-4 rounded bg-green-600 text-white hover:bg-green-700 text-sm"
+              className="btn-brand flex items-center justify-center text-sm"
             >
               <PlusCircle className="mr-2 h-4 w-4" />
-              Añadir Repertorio
+              Añadir pieza
             </button>
           )}
-          <button className="flex items-center justify-center py-2 px-4 md:pt-[5px] h-[50px] pt-[5px] m-[7px] sm:h-auto sm:pt-0 sm:m-0 px-4 rounded bg-blue-600 text-white hover:bg-blue-700 text-sm">
+          <a
+            href={SCORES_DRIVE_FOLDER}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-accent flex items-center justify-center text-sm"
+          >
             <ExternalLink className="mr-2 h-4 w-4" />
             Abrir Google Drive
-          </button>
+          </a>
         </div>
       </div>
 
-      {/* Tabs */}
+      {/* Drive category folders */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {repertoireFolders.map((folder) => {
+          const url = folder.folderUrl || SCORES_DRIVE_FOLDER;
+          return (
+            <a
+              key={folder.id}
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-3 rounded-lg border bg-white p-4 hover:bg-gray-50 transition"
+            >
+              <FolderOpen className="h-6 w-6 text-amber-600 shrink-0" />
+              <div>
+                <p className="font-medium text-sm">{folder.label}</p>
+                <p className="text-xs text-gray-500">Abrir carpeta en Drive</p>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+
       <div className="flex flex-wrap gap-2 justify-center sm:justify-start">
         {categories.map((cat) => (
           <button
@@ -218,8 +169,8 @@ export default function Repertorio({ isAdmin = false }) {
             onClick={() => setActiveTab(cat)}
             className={`px-4 py-2 text-sm rounded ${
               activeTab === cat
-                ? "bg-gray-800 text-white"
-                : "bg-gray-100 text-gray-800 hover:bg-gray-200"
+                ? "btn-brand"
+                : "btn-accent-soft"
             }`}
           >
             {cat === "all" ? "Todo" : cat.charAt(0).toUpperCase() + cat.slice(1)}
@@ -227,64 +178,88 @@ export default function Repertorio({ isAdmin = false }) {
         ))}
       </div>
 
-      {/* Repertoire Sections */}
       <div className="space-y-6">
         {filteredRepertoire.map((category, index) => (
           <div
             key={index}
             className="border rounded-lg shadow-sm p-4 bg-white overflow-x-auto"
           >
-            <div className="mb-4">
-              <h3 className="text-lg sm:text-xl font-semibold">{category.category}</h3>
-              <p className="text-sm text-gray-500">Partituras y archivos de audio</p>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-lg sm:text-xl font-semibold">
+                  {category.category}
+                </h3>
+                <p className="text-sm text-gray-500">
+                  Piezas en la app · partituras en Drive
+                </p>
+              </div>
+              <a
+                href={getCategoryFolderUrl(category.category)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center text-sm text-accent-ink hover:underline"
+              >
+                <FolderOpen className="mr-1 h-4 w-4" />
+                Carpeta Drive
+              </a>
             </div>
-            <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-              {category.pieces.map((piece, pieceIndex) => (
-                <div
-                  key={pieceIndex}
-                  className="flex flex-col sm:flex-row items-start sm:items-center p-4 rounded-lg border bg-gray-50 hover:bg-gray-100 transition"
-                >
-                  <div className="mr-0 sm:mr-4 mb-3 sm:mb-0">
-                    <FileText className="h-8 w-8 text-gray-400" />
-                  </div>
-                  <div className="w-full overflow-x-auto">
-                    <h4 className="font-medium break-words">{piece.title}</h4>
-                    <p className="text-sm text-gray-500">
-                      {piece.composer}, {piece.year}
-                    </p>
-                    <div className="flex flex-wrap mt-2 gap-2">
-                      {piece.scoreUrl && (
-                        <a
-                          href={piece.scoreUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center px-3 py-1 border text-sm rounded hover:bg-gray-200"
-                        >
-                          <FileText className="mr-2 h-4 w-4" />
-                          Partitura
-                        </a>
-                      )}
-                      {piece.filesUrl && (
-                        <a
-                          href={piece.filesUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center px-3 py-1 border text-sm rounded hover:bg-gray-200"
-                        >
-                          <FolderOpen className="mr-2 h-4 w-4" />
-                          Archivos
-                        </a>
-                      )}
+
+            {category.pieces.length === 0 ? (
+              <p className="text-sm text-gray-500">
+                Aún no hay piezas listadas aquí. Usa “Añadir pieza” o abre la
+                carpeta de Drive.
+              </p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                {category.pieces.map((piece, pieceIndex) => {
+                  const scoreHref =
+                    piece.scoreUrl || getCategoryFolderUrl(category.category);
+                  return (
+                    <div
+                      key={pieceIndex}
+                      className="flex flex-col sm:flex-row items-start sm:items-center p-4 rounded-lg border bg-gray-50 hover:bg-gray-100 transition"
+                    >
+                      <div className="mr-0 sm:mr-4 mb-3 sm:mb-0">
+                        <FileText className="h-8 w-8 text-gray-400" />
+                      </div>
+                      <div className="w-full">
+                        <h4 className="font-medium break-words">{piece.title}</h4>
+                        <p className="text-sm text-gray-500">
+                          {piece.composer}
+                          {piece.year ? `, ${piece.year}` : ""}
+                        </p>
+                        <div className="flex flex-wrap mt-2 gap-2">
+                          <a
+                            href={scoreHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center px-3 py-1 border text-sm rounded hover:bg-gray-200"
+                          >
+                            <FileText className="mr-2 h-4 w-4" />
+                            {piece.scoreUrl ? "Abrir partitura" : "Ver en Drive"}
+                          </a>
+                          {piece.filesUrl && (
+                            <a
+                              href={piece.filesUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center px-3 py-1 border text-sm rounded hover:bg-gray-200"
+                            >
+                              <FolderOpen className="mr-2 h-4 w-4" />
+                              Archivos
+                            </a>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         ))}
       </div>
 
-      {/* Modal */}
       {showModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4">
           <div className="bg-white p-6 rounded-lg shadow-lg w-full max-w-md relative">
@@ -294,7 +269,11 @@ export default function Repertorio({ isAdmin = false }) {
             >
               <X className="h-5 w-5" />
             </button>
-            <h3 className="text-xl font-semibold mb-4">Añadir Nueva Pieza</h3>
+            <h3 className="text-xl font-semibold mb-4">Añadir nueva pieza</h3>
+            <p className="text-xs text-gray-500 mb-3">
+              Pega el enlace de Google Drive del archivo (compartido con el
+              coro). La edición de la partitura se hace en Drive.
+            </p>
 
             <div className="space-y-3">
               <select
@@ -304,41 +283,45 @@ export default function Repertorio({ isAdmin = false }) {
                 }
                 className="w-full border rounded px-3 py-2"
               >
-                <option value="">Selecciona una categoría</option>
-                {repertoire.map((r, i) => (
-                  <option key={i} value={r.category}>
-                    {r.category}
+                {["Navidad", "Sacro", "No Sacro"].map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
                   </option>
                 ))}
               </select>
 
-              {["title", "composer", "year", "scoreUrl", "filesUrl"].map((field) => (
-                <input
-                  key={field}
-                  type={field === "year" ? "number" : "text"}
-                  placeholder={
-                    field === "title"
-                      ? "Título"
-                      : field === "composer"
-                      ? "Compositor"
-                      : field === "year"
-                      ? "Año"
-                      : field === "scoreUrl"
-                      ? "URL de Partitura"
-                      : "URL de Archivos"
-                  }
-                  value={newPiece[field]}
-                  onChange={(e) =>
-                    setNewPiece({ ...newPiece, [field]: e.target.value })
-                  }
-                  className="w-full border rounded px-3 py-2"
-                />
-              ))}
+              <input
+                type="text"
+                placeholder="Título"
+                value={newPiece.title}
+                onChange={(e) =>
+                  setNewPiece({ ...newPiece, title: e.target.value })
+                }
+                className="w-full border rounded px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="Compositor"
+                value={newPiece.composer}
+                onChange={(e) =>
+                  setNewPiece({ ...newPiece, composer: e.target.value })
+                }
+                className="w-full border rounded px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="URL de partitura (Google Drive)"
+                value={newPiece.scoreUrl}
+                onChange={(e) =>
+                  setNewPiece({ ...newPiece, scoreUrl: e.target.value })
+                }
+                className="w-full border rounded px-3 py-2"
+              />
             </div>
 
             <button
               onClick={handleAddPiece}
-              className="mt-4 w-full bg-green-600 text-white py-2 rounded hover:bg-green-700"
+              className="btn-brand mt-4 w-full"
             >
               Guardar
             </button>

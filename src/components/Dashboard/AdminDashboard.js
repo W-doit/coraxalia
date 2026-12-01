@@ -2,13 +2,12 @@ import React, { useEffect, useState } from "react";
 import {
   LogOut,
   User,
-  Music,
+  Info as InfoIcon,
   Calendar,
-  FileText,
+  Music,
   CreditCard,
-  Settings,
+  Settings as SettingsIcon,
   Users,
-  BarChart,
   Home,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -24,7 +23,9 @@ import Payments from "./components/pago/Pagos";
 import Members from "./components/Members/Members";
 import Repertoire from "./components/Repertoire/Repertoire";
 import SettingsComponent from "./components/Settings/SettingsComponent";
-import Statistics from "./components/Statistics/Statistics";
+import InstallAppButton from "./components/InstallAppButton";
+import { applyBrandTheme, DEFAULT_BRAND, readStoredBrand } from "../../utils/brandTheme";
+import { applyChoirManifest } from "../../utils/pwa";
 
 export default function AdminDashboard() {
   const { t } = useTranslation();
@@ -32,38 +33,23 @@ export default function AdminDashboard() {
 
   const [activeComponent, setActiveComponent] = useState("home");
   const [user, setUser] = useState(null);
-  const [themeColor, setThemeColor] = useState("#f97316");
-  const [logoUrl, setLogoUrl] = useState("");
+  const [themeColor, setThemeColor] = useState(readStoredBrand());
+
+  useEffect(() => {
+    applyBrandTheme(themeColor || DEFAULT_BRAND);
+    applyChoirManifest({ name: "Coraxalia", themeColor: themeColor || DEFAULT_BRAND });
+  }, [themeColor]);
 
   const navItems = [
     { title: t("adminDashboard.nav.home"), icon: <Home size={18} />, key: "home" },
     { title: t("adminDashboard.nav.profile"), icon: <User size={18} />, key: "profile" },
-    { title: t("adminDashboard.nav.choirInfo"), icon: <Music size={18} />, key: "info" },
+    { title: t("adminDashboard.nav.choirInfo"), icon: <InfoIcon size={18} />, key: "info" },
     { title: t("adminDashboard.nav.concerts"), icon: <Calendar size={18} />, key: "concerts" },
-    { title: t("adminDashboard.nav.repertoire"), icon: <FileText size={18} />, key: "repertoire" },
+    { title: t("adminDashboard.nav.repertoire"), icon: <Music size={18} />, key: "repertoire" },
     { title: t("adminDashboard.nav.payments"), icon: <CreditCard size={18} />, key: "payments" },
     { title: t("adminDashboard.nav.members"), icon: <Users size={18} />, key: "members" },
-    { title: t("adminDashboard.nav.statistics"), icon: <BarChart size={18} />, key: "stats" },
-    { title: t("adminDashboard.nav.settings"), icon: <Settings size={18} />, key: "settings" },
+    { title: t("adminDashboard.nav.settings"), icon: <SettingsIcon size={18} />, key: "settings" },
   ];
-
-  /** ---------------------------
-   * Fetch logo for this user
-   ---------------------------- */
-  const fetchLogo = async (userId) => {
-    const { data, error } = await supabase
-      .from("configuration")
-      .select("logo_url")
-      .eq("user_id", userId)
-      .single();
-
-    if (error) {
-      console.warn("No config found, will be created later");
-      return;
-    }
-
-    setLogoUrl(data?.logo_url || "");
-  };
 
   /** ---------------------------
    * Load user + config on mount
@@ -77,7 +63,7 @@ export default function AdminDashboard() {
 
   const { data: userData } = await supabase
     .from("users")
-    .select("id, username, role")
+    .select("id, username, role, image_url, nombre")
     .eq("id", loggedUser.id)
     .single();
 
@@ -112,15 +98,18 @@ export default function AdminDashboard() {
 
   setThemeColor(finalColor);
   localStorage.setItem("theme_color", finalColor);
-
-  setLogoUrl(config?.logo_url || "");
 };
 
     load();
 
-    window.addEventListener("config-updated", () => load());
-    return () => window.removeEventListener("config-updated", () => load());
-  }, []);
+    const refresh = () => load();
+    window.addEventListener("config-updated", refresh);
+    window.addEventListener("profile-updated", refresh);
+    return () => {
+      window.removeEventListener("config-updated", refresh);
+      window.removeEventListener("profile-updated", refresh);
+    };
+  }, [navigate]);
 
   /** ---------------------------
    * Real-time updates
@@ -143,14 +132,9 @@ export default function AdminDashboard() {
           },
           (payload) => {
             const color = payload.new?.theme_color;
-            const newLogo = payload.new?.logo_url;
-
             if (color) {
               setThemeColor(color);
-              localStorage.setItem("theme_color", color);
-            }
-            if (newLogo !== undefined) {
-              setLogoUrl(newLogo);
+              applyBrandTheme(color);
             }
           }
         )
@@ -185,64 +169,64 @@ export default function AdminDashboard() {
       case "repertoire": return <Repertoire isAdmin={true} />;
       case "payments": return <Payments />;
       case "members": return <Members />;
-      case "stats": return <Statistics />;
       case "settings": return <SettingsComponent user={user} setThemeColor={setThemeColor} />;
       default: return <div>{t("adminDashboard.components.notFound")}</div>;
     }
   };
 
   return (
-    <div className="h-screen flex">
+    <div className="h-screen flex coraxalia-app">
       {/* Sidebar */}
       <div
-        className="text-white flex flex-col justify-between fixed h-full z-10 w-16 md:w-64 transition-all duration-300"
+        className="text-white flex flex-col fixed h-full z-10 w-16 md:w-64 transition-all duration-300"
         style={sidebarStyle}
       >
-        <div>
-          <div className="hidden md:block text-2xl font-bold px-6 py-4 border-b border-white/20">
-            {t("adminDashboard.title")}
-          </div>
-
-          {user && (
-            <div className="flex items-center gap-3 px-4 py-4 border-b border-white/20">
-              <div className="rounded-full bg-white/30 w-10 h-10 flex items-center justify-center">
-                {logoUrl ? (
-                  <img
-                    src={logoUrl}
-                    alt="Logo"
-                    className="w-10 h-10 object-contain rounded-full bg-white p-1"
-                  />
-                ) : (
-                  <span className="text-white font-bold text-lg">
-                    {user.username?.charAt(0)?.toUpperCase()}
-                  </span>
-                )}
-              </div>
-
-              <div className="hidden md:flex flex-col overflow-hidden">
-                <span className="truncate font-semibold">{user.username}</span>
-                <span className="truncate text-sm text-white/70">{user.role}</span>
-              </div>
-            </div>
-          )}
-
-          <nav className="py-4 space-y-2">
-            {navItems.map((item) => (
-              <button
-                key={item.key}
-                onClick={() => setActiveComponent(item.key)}
-                className={`w-full flex items-center md:justify-start justify-center gap-2 px-4 py-2 rounded-lg hover:bg-white/20 transition ${
-                  activeComponent === item.key ? "bg-white/30" : ""
-                }`}
-              >
-                {item.icon}
-                <span className="hidden md:inline">{item.title}</span>
-              </button>
-            ))}
-          </nav>
+        <div className="hidden md:block text-2xl font-bold px-6 py-4 border-b border-white/20 shrink-0">
+          {t("adminDashboard.title")}
         </div>
 
-        <div className="px-4 py-3 border-t border-white/20">
+        {user && (
+          <div className="flex items-center gap-3 px-4 py-4 border-b border-white/20 shrink-0">
+            <div className="rounded-full bg-white/30 w-10 h-10 flex items-center justify-center overflow-hidden">
+              {user.image_url ? (
+                <img
+                  src={user.image_url}
+                  alt={user.nombre || user.username || "Avatar"}
+                  className="w-10 h-10 object-cover rounded-full"
+                />
+              ) : (
+                <span className="text-white font-bold text-lg">
+                  {(user.nombre || user.username || "?").charAt(0).toUpperCase()}
+                </span>
+              )}
+            </div>
+
+            <div className="hidden md:flex flex-col overflow-hidden">
+              <span className="truncate font-semibold">
+                {user.nombre || user.username}
+              </span>
+              <span className="truncate text-sm text-white/70">{user.role}</span>
+            </div>
+          </div>
+        )}
+
+        <nav className="flex-1 overflow-y-auto py-4 space-y-2 min-h-0">
+          {navItems.map((item) => (
+            <button
+              key={item.key}
+              onClick={() => setActiveComponent(item.key)}
+              className={`w-full flex items-center md:justify-start justify-center gap-2 px-4 py-2 rounded-lg hover:bg-white/20 transition ${
+                activeComponent === item.key ? "bg-white/30" : ""
+              }`}
+            >
+              {item.icon}
+              <span className="hidden md:inline">{item.title}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="px-2 md:px-4 py-3 border-t border-white/20 space-y-2 shrink-0 bg-black/10">
+          <InstallAppButton choirName="Coraxalia" />
           <button
             onClick={handleLogout}
             className="w-full flex items-center md:justify-start justify-center gap-2 px-4 py-2 rounded-lg hover:bg-white/20 transition"

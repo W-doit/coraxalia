@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from "react";
 import {
   User,
-  Music,
+  Info as InfoIcon,
   Calendar,
-  FileText,
+  Music,
   CreditCard,
   LogOut,
-  Settings,
-  BarChart,
+  Settings as SettingsIcon,
   Home,
 } from "lucide-react";
 import { supabase } from "../../supabase/client";
@@ -19,20 +18,26 @@ import Concerts from "./components/Conciertos/Conciertos";
 import ChoirInfo from "./components/info/ChoirInfo";
 import HomeComponent from "./components/Inico/Inicio";
 import Payments from "./components/pago/Pagos";
-import Members from "./components/Members/Members";
 import Repertoire from "./components/Repertoire/Repertoire";
+import InstallAppButton from "./components/InstallAppButton";
+import { applyBrandTheme, DEFAULT_BRAND, readStoredBrand } from "../../utils/brandTheme";
+import { applyChoirManifest } from "../../utils/pwa";
 
 function MemberDashboard({ user: initialUser }) {
   const { t } = useTranslation();
   const [user, setUser] = useState(initialUser || null);
   const [loading, setLoading] = useState(!initialUser);
   const [activeSection, setActiveSection] = useState("inicio");
+  const [themeColor] = useState(readStoredBrand());
   const navigate = useNavigate();
 
   useEffect(() => {
-    const fetchUser = async () => {
-      if (initialUser) return;
+    applyBrandTheme(themeColor || DEFAULT_BRAND);
+    applyChoirManifest({ name: "Coraxalia", themeColor: themeColor || DEFAULT_BRAND });
+  }, [themeColor]);
 
+  useEffect(() => {
+    const fetchUser = async () => {
       const {
         data: { session },
       } = await supabase.auth.getSession();
@@ -45,7 +50,7 @@ function MemberDashboard({ user: initialUser }) {
 
       const { data, error } = await supabase
         .from("users")
-        .select("id, username, role, choir_id")
+        .select("id, username, role, choir_id, image_url, nombre")
         .eq("id", currentUser.id)
         .single();
 
@@ -59,7 +64,9 @@ function MemberDashboard({ user: initialUser }) {
     };
 
     fetchUser();
-  }, [initialUser, navigate]);
+    window.addEventListener("profile-updated", fetchUser);
+    return () => window.removeEventListener("profile-updated", fetchUser);
+  }, [navigate]);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -69,12 +76,11 @@ function MemberDashboard({ user: initialUser }) {
   const navItems = [
     { title: t("memberDashboard.nav.home"), id: "inicio", icon: Home, roles: ["member", "director", "admin"] },
     { title: t("memberDashboard.nav.profile"), id: "perfil", icon: User, roles: ["member", "director", "admin"] },
-    { title: t("memberDashboard.nav.choirInfo"), id: "info", icon: Music, roles: ["member", "director", "admin"] },
+    { title: t("memberDashboard.nav.choirInfo"), id: "info", icon: InfoIcon, roles: ["member", "director", "admin"] },
     { title: t("memberDashboard.nav.concerts"), id: "conciertos", icon: Calendar, roles: ["member", "director", "admin"] },
-    { title: t("memberDashboard.nav.repertoire"), id: "repertorio", icon: FileText, roles: ["member", "director", "admin"] },
+    { title: t("memberDashboard.nav.repertoire"), id: "repertorio", icon: Music, roles: ["member", "director", "admin"] },
     { title: t("memberDashboard.nav.payments"), id: "pagos", icon: CreditCard, roles: ["member", "director", "admin"] },
-    { title: t("memberDashboard.nav.statistics"), id: "estadisticas", icon: BarChart, roles: ["admin"] },
-    { title: t("memberDashboard.nav.settings"), id: "configuracion", icon: Settings, roles: ["admin"] },
+    { title: t("memberDashboard.nav.settings"), id: "configuracion", icon: SettingsIcon, roles: ["admin"] },
   ];
 
   const filteredNavItems = navItems.filter((item) => item.roles.includes(user?.role));
@@ -92,7 +98,7 @@ function MemberDashboard({ user: initialUser }) {
       case "repertorio":
         return <Repertoire isAdmin={false} />;
       case "pagos":
-        return <Payments />;
+        return <Payments comingSoon />;
       default:
         return <Concerts />;
     }
@@ -106,12 +112,19 @@ function MemberDashboard({ user: initialUser }) {
     );
   }
 
+  const sidebarStyle = {
+    background: `linear-gradient(to bottom, ${themeColor}, ${themeColor}cc)`,
+  };
+
   return (
-    <div className="flex h-screen text-white">
+    <div className="flex h-screen text-white coraxalia-app">
       {/* Sidebar */}
-      <aside className="bg-gradient-to-b from-red-700 via-orange-600 to-red-800 flex flex-col w-16 md:w-64 transition-all duration-300">
+      <aside
+        className="flex flex-col w-16 md:w-64 transition-all duration-300"
+        style={sidebarStyle}
+      >
         {/* Logo */}
-        <div className="flex items-center h-16 px-4 md:px-6 font-bold text-xl border-b border-red-900">
+        <div className="flex items-center h-16 px-4 md:px-6 font-bold text-xl border-b border-white/20">
           <span className="hidden md:inline">{t("memberDashboard.brand")}</span>
           <span className="md:hidden text-lg">C</span>
         </div>
@@ -128,8 +141,8 @@ function MemberDashboard({ user: initialUser }) {
                 onClick={() => setActiveSection(item.id)}
                 className={`flex items-center md:justify-start justify-center gap-3 w-full px-3 py-2 rounded-lg mb-1 text-left transition-colors ${
                   isActive
-                    ? "bg-red-800 text-orange-400 font-semibold"
-                    : "text-orange-200 hover:bg-red-700 hover:text-white"
+                    ? "bg-white/30 font-semibold"
+                    : "text-white/90 hover:bg-white/20"
                 }`}
               >
                 <Icon className="w-5 h-5" />
@@ -139,22 +152,34 @@ function MemberDashboard({ user: initialUser }) {
           })}
         </nav>
 
-        {/* User Info & Logout */}
-        <div className="border-t border-red-900 p-3 md:p-4 flex items-center gap-3">
-          <div className="flex-shrink-0 rounded-full bg-orange-400 w-10 h-10 flex items-center justify-center text-red-900 font-bold text-lg">
-            {user.username?.charAt(0).toUpperCase() || "U"}
+        <div className="border-t border-white/20 p-3 md:p-4 space-y-3 shrink-0 bg-black/10">
+          <InstallAppButton choirName="Coraxalia" />
+          <div className="flex items-center gap-3">
+            <div className="flex-shrink-0 rounded-full bg-white/30 w-10 h-10 flex items-center justify-center text-white font-bold text-lg overflow-hidden">
+              {user.image_url ? (
+                <img
+                  src={user.image_url}
+                  alt={user.nombre || user.username || "Avatar"}
+                  className="w-10 h-10 object-cover rounded-full"
+                />
+              ) : (
+                (user.nombre || user.username || "U").charAt(0).toUpperCase()
+              )}
+            </div>
+            <div className="hidden md:flex flex-col overflow-hidden">
+              <span className="truncate font-semibold">
+                {user.nombre || user.username}
+              </span>
+              <span className="truncate text-sm text-white/80">{user.role}</span>
+            </div>
+            <button
+              onClick={handleSignOut}
+              aria-label={t("memberDashboard.logout")}
+              className="ml-auto p-2 rounded hover:bg-white/20 transition"
+            >
+              <LogOut className="w-5 h-5 text-white" />
+            </button>
           </div>
-          <div className="hidden md:flex flex-col overflow-hidden">
-            <span className="truncate font-semibold">{user.username}</span>
-            <span className="truncate text-sm text-orange-200">{user.role}</span>
-          </div>
-          <button
-            onClick={handleSignOut}
-            aria-label={t("memberDashboard.logout")}
-            className="ml-auto p-2 rounded hover:bg-red-600 transition"
-          >
-            <LogOut className="w-5 h-5 text-orange-300" />
-          </button>
         </div>
       </aside>
 

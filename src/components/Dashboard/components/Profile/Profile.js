@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../../../../supabase/client";
+import { assignRosterSeat, getSeatLabel } from "../../../../utils/rosterSeats";
 
 export default function Profile() {
   const [user, setUser] = useState(null);
@@ -39,9 +40,13 @@ export default function Profile() {
   const handleImageUpload = async (e) => {
     setUploading(true);
     const file = e.target.files[0];
+    if (!file || !user?.id) {
+      setUploading(false);
+      return;
+    }
+
     const ext = file.name.split(".").pop();
-    const fileName = `${user.id}.${ext}`;
-    const filePath = `avatars/${fileName}`;
+    const filePath = `${user.id}.${ext}`;
 
     const { error: uploadError } = await supabase.storage
       .from("avatars")
@@ -54,7 +59,7 @@ export default function Profile() {
     }
 
     const { data } = supabase.storage.from("avatars").getPublicUrl(filePath);
-    const publicUrl = data.publicUrl;
+    const publicUrl = `${data.publicUrl}?t=${Date.now()}`;
 
     const { error: updateError } = await supabase
       .from("users")
@@ -65,13 +70,15 @@ export default function Profile() {
       console.error(updateError.message);
     } else {
       setProfile((prev) => ({ ...prev, image_url: publicUrl }));
+      window.dispatchEvent(new Event("profile-updated"));
     }
 
     setUploading(false);
   };
 
   const handleSubmit = async () => {
-    const { nombre, email, cuerda, localidad, fecha_nacimiento } = profile;
+    const { nombre, email, cuerda, localidad, fecha_nacimiento, choir_id } =
+      profile;
     const { error } = await supabase
       .from("users")
       .update({ nombre, email, cuerda, localidad, fecha_nacimiento })
@@ -79,9 +86,28 @@ export default function Profile() {
 
     if (error) {
       console.error(error.message);
-    } else {
-      setEditing(false);
+      return;
     }
+
+    // Claim a fixed hemicycle seat for this cuerda (replaces a fake placeholder)
+    let roster_seat_id = profile.roster_seat_id;
+    if (cuerda && choir_id) {
+      const assigned = await assignRosterSeat(supabase, user.id, {
+        cuerda,
+        choirId: choir_id,
+        forceReassign: Boolean(
+          profile.roster_seat_id &&
+            getSeatLabel(profile.roster_seat_id)?.cuerda !== cuerda
+        ),
+      });
+      if (assigned.seatId) {
+        roster_seat_id = assigned.seatId;
+      }
+    }
+
+    setProfile((prev) => ({ ...prev, roster_seat_id }));
+    setEditing(false);
+    window.dispatchEvent(new Event("profile-updated"));
   };
 
   if (loading || !profile) {
@@ -105,7 +131,7 @@ export default function Profile() {
               <>
                 <label
                   htmlFor="avatar-upload"
-                  className="absolute bottom-0 right-0 bg-blue-600 text-white text-xs px-2 py-1 rounded-full cursor-pointer"
+                  className="absolute bottom-0 right-0 btn-brand text-xs px-2 py-1 rounded-full cursor-pointer"
                 >
                   Cambiar
                 </label>
@@ -206,6 +232,33 @@ export default function Profile() {
             />
           </div>
 
+          {profile.roster_seat_id && (
+            <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
+              Plaza en el hemiciclo:{" "}
+              <span className="font-semibold">
+                {getSeatLabel(profile.roster_seat_id)?.cuerda ||
+                  profile.roster_seat_id}
+              </span>
+              <span className="text-gray-500">
+                {" "}
+                (ocupa el sitio que antes era “
+                {getSeatLabel(profile.roster_seat_id)?.placeholderName}”)
+              </span>
+            </div>
+          )}
+          {!profile.roster_seat_id && profile.cuerda && (
+            <p className="text-sm text-amber-700">
+              Guarda el perfil para ocupar una plaza libre de tu cuerda en el
+              hemiciclo.
+            </p>
+          )}
+          {!profile.cuerda && (
+            <p className="text-sm text-gray-500">
+              Elige tu cuerda y guarda: sustituirás una plaza ficticia del
+              semicírculo.
+            </p>
+          )}
+
           {/* Actions */}
           <div className="flex justify-end gap-3 mt-6">
             {editing ? (
@@ -218,7 +271,7 @@ export default function Profile() {
                 </button>
                 <button
                   onClick={handleSubmit}
-                  className="px-4 py-2 rounded bg-green-600 hover:bg-green-500 text-white"
+                  className="px-4 py-2 rounded btn-brand"
                 >
                   Guardar
                 </button>
@@ -226,7 +279,7 @@ export default function Profile() {
             ) : (
               <button
                 onClick={() => setEditing(true)}
-                className="px-4 py-2 rounded bg-blue-600 hover:bg-blue-500 text-white"
+                className="px-4 py-2 rounded btn-accent"
               >
                 Editar perfil
               </button>

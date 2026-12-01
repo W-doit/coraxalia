@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useSupabaseClient, useUser } from "@supabase/auth-helpers-react";
 import {
   Calendar,
@@ -10,13 +10,72 @@ import {
 } from "lucide-react";
 import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
+import { events as scheduleEvents } from "../../../../data/coraxaliaSchedule";
+import {
+  CORAXALIA_ROSTER,
+  buildAttendanceSeating,
+} from "../../../../data/coraxaliaMembers";
+import ScoreLink from "../ScoreLink";
+import ChoirSemicircle from "../ChoirSemicircle";
+
+const scheduleAsConcerts = () =>
+  scheduleEvents.map((evt) => ({
+    id: evt.id,
+    title: evt.title,
+    description: evt.description || "",
+    venue: evt.venue,
+    address: evt.address,
+    date: evt.date,
+    created_at: evt.date,
+    repertoire: JSON.stringify(evt.repertoire || []),
+    is_cancelled: false,
+    fromSchedule: true,
+  }));
+
+const isUuid = (id) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    String(id || "")
+  );
+
+const rsvpStorageKey = (userId) => `coraxalia_rsvp_${userId}`;
+
+function readLocalRsvp(userId) {
+  if (!userId) return {};
+  try {
+    return JSON.parse(localStorage.getItem(rsvpStorageKey(userId)) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalRsvp(userId, concertId, attending) {
+  if (!userId) return;
+  const next = { ...readLocalRsvp(userId), [concertId]: attending };
+  localStorage.setItem(rsvpStorageKey(userId), JSON.stringify(next));
+}
+
+function displayMemberName(m) {
+  return m.nombre || m.username || m.email || "Miembro";
+}
+
+function sameConcertTitleDate(a, b) {
+  if (!a?.title || !b?.title) return false;
+  if (a.title.trim() !== b.title.trim()) return false;
+  if (!a.date || !b.date) return true;
+  return (
+    new Date(a.date).toDateString() === new Date(b.date).toDateString()
+  );
+}
 
 export default function Conciertos() {
   const supabase = useSupabaseClient();
   const user = useUser();
 
   const [concerts, setConcerts] = useState([]);
-  const [attendance, setAttendance] = useState({});
+  const [myAttendance, setMyAttendance] = useState({});
+  /** concertId -> { userId: boolean } */
+  const [rsvpByConcert, setRsvpByConcert] = useState({});
+  const [choirMembers, setChoirMembers] = useState([]);
   const [activeTab, setActiveTab] = useState("upcoming");
   const [isAdmin, setIsAdmin] = useState(false);
   const [showAttendeesFor, setShowAttendeesFor] = useState(null);
@@ -31,7 +90,6 @@ export default function Conciertos() {
   });
   const [showForm, setShowForm] = useState(false);
 
-  /* --- MEDIA QUERY CONTROL --- */
   const [isSmallScreen, setIsSmallScreen] = useState(
     typeof window !== "undefined"
       ? window.matchMedia("(max-width:640px)").matches
@@ -45,7 +103,6 @@ export default function Conciertos() {
       mq.removeEventListener?.("change", handler) || mq.removeListener(handler);
   }, []);
 
-  /* --- FETCH USER DATA (including choir_id) --- */
   const fetchUserData = useCallback(async () => {
     if (!user) return;
 
@@ -61,75 +118,302 @@ export default function Conciertos() {
     }
   }, [supabase, user]);
 
-  /* --- FETCH CONCERTS (requires choir_id) --- */
+  const syncScheduleConcerts = useCallback(
+    async (choirId) => {
+      if (!choirId) return;
+
+      const { data: existing } = await supabase
+        .from("concerts")
+        .select("id, title, date")
+        .eq("choir_id", choirId);
+
+      for (const evt of scheduleEvents) {
+        const already = (existing || []).some((c) =>
+          sameConcertTitleDate(c, evt)
+        );
+        if (already) continue;
+
+        // Admin can always insert; members need the new concerts insert policy
+        await supabase.from("concerts").insert([
+          {
+            choir_id: choirId,
+            title: evt.title,
+            description: evt.description || "",
+            venue: evt.venue,
+            address: evt.address,
+            date: evt.date,
+            repertoire: JSON.stringify(evt.repertoire || []),
+            is_cancelled: false,
+          },
+        ]);
+      }
+    },
+    [supabase]
+  );
+
+  const fetchChoirMembers = useCallback(async () => {
+    if (!userChoirId) return;
+
+    const { ensureChoirSeatAssignments } = await import(
+      "../../../../utils/rosterSeats"
+    );
+    await ensureChoirSeatAssignments(supabase, userChoirId);
+
+    const { data } = await supabase
+      .from("users")
+      .select("id, nombre, username, email, cuerda, roster_seat_id")
+      .eq("choir_id", userChoirId);
+
+    setChoirMembers(
+      (data || []).map((m) => ({
+        id: m.id,
+        name: displayMemberName(m),
+        cuerda: m.cuerda,
+        roster_seat_id: m.roster_seat_id,
+      }))
+    );
+  }, [supabase, userChoirId]);
+
   const fetchConcerts = useCallback(async () => {
     if (!userChoirId) return;
+
+    await syncScheduleConcerts(userChoirId);
 
     const { data, error } = await supabase
       .from("concerts")
       .select("*")
       .eq("choir_id", userChoirId)
-      .order("created_at", { ascending: true });
+      .order("date", { ascending: true });
 
     if (error) console.error("Error fetching concerts:", error);
-    else setConcerts(data || []);
-  }, [supabase, userChoirId]);
 
-  /* --- FETCH CURRENT USER ATTENDANCE --- */
-  const fetchUserAttendance = useCallback(async () => {
-    if (!user) return;
-
-    const { data, error } = await supabase
-      .from("concert_attendance")
-      .select("concert_id, attending")
-      .eq("user_id", user.id);
-
-    if (!error && data) {
-      const map = {};
-      data.forEach((a) => {
-        map[a.concert_id] = a.attending;
-      });
-      setAttendance(map);
+    if (!error && data?.length) {
+      setConcerts(data);
+    } else {
+      setConcerts(scheduleAsConcerts());
     }
-  }, [supabase, user]);
+  }, [supabase, userChoirId, syncScheduleConcerts]);
 
-  /* --- RUN LOADERS IN ORDER --- */
+  /** Resolve schedule/local id → real concerts.id so RSVPs are shared in DB */
+  const resolveDbConcertId = useCallback(
+    async (concertId) => {
+      if (isUuid(concertId)) return concertId;
+      if (!userChoirId) return null;
+
+      const scheduleEvt =
+        scheduleEvents.find((e) => e.id === concertId) ||
+        concerts.find((c) => c.id === concertId);
+
+      const { data: existing } = await supabase
+        .from("concerts")
+        .select("id, title, date")
+        .eq("choir_id", userChoirId);
+
+      const match = (existing || []).find((c) =>
+        sameConcertTitleDate(c, scheduleEvt || {})
+      );
+      if (match) return match.id;
+
+      const evt = scheduleEvents.find((e) => e.id === concertId);
+      if (!evt) return null;
+
+      const { data: created } = await supabase
+        .from("concerts")
+        .insert([
+          {
+            choir_id: userChoirId,
+            title: evt.title,
+            description: evt.description || "",
+            venue: evt.venue,
+            address: evt.address,
+            date: evt.date,
+            repertoire: JSON.stringify(evt.repertoire || []),
+            is_cancelled: false,
+          },
+        ])
+        .select("id")
+        .single();
+
+      return created?.id || null;
+    },
+    [supabase, userChoirId, concerts]
+  );
+
+  const fetchAllRsvps = useCallback(
+    async (concertList) => {
+      if (!user) return;
+
+      const local = readLocalRsvp(user.id);
+      const mine = {};
+      const byConcert = {};
+      (concertList || []).forEach((c) => {
+        byConcert[c.id] = {};
+      });
+
+      const uuidIds = (concertList || [])
+        .map((c) => c.id)
+        .filter((id) => isUuid(id));
+
+      // Push any local-only answers into shared concert_attendance
+      for (const [key, attending] of Object.entries(local)) {
+        if (typeof attending !== "boolean") continue;
+        let uuid = isUuid(key) ? key : null;
+        if (!uuid) {
+          const evt = scheduleEvents.find((e) => e.id === key);
+          const match = (concertList || []).find(
+            (c) => isUuid(c.id) && evt && sameConcertTitleDate(c, evt)
+          );
+          uuid = match?.id || null;
+        }
+        if (!uuid) continue;
+        await supabase.from("concert_attendance").upsert(
+          [
+            {
+              concert_id: uuid,
+              user_id: user.id,
+              attending,
+              responded_at: new Date().toISOString(),
+            },
+          ],
+          { onConflict: "concert_id,user_id" }
+        );
+      }
+
+      if (uuidIds.length) {
+        const { data, error } = await supabase
+          .from("concert_attendance")
+          .select("concert_id, user_id, attending")
+          .in("concert_id", uuidIds);
+
+        if (!error && data) {
+          data.forEach((row) => {
+            byConcert[row.concert_id] = {
+              ...(byConcert[row.concert_id] || {}),
+              [row.user_id]: row.attending,
+            };
+            if (row.user_id === user.id) {
+              mine[row.concert_id] = row.attending;
+            }
+          });
+        }
+      }
+
+      // Keep schedule-key aliases for myAttendance if UI still has schedule ids
+      (concertList || []).forEach((c) => {
+        const scheduleMatch = scheduleEvents.find((e) =>
+          sameConcertTitleDate(c, e)
+        );
+        if (scheduleMatch && mine[c.id] !== undefined) {
+          mine[scheduleMatch.id] = mine[c.id];
+        }
+        if (scheduleMatch && local[scheduleMatch.id] !== undefined && mine[c.id] === undefined) {
+          mine[c.id] = local[scheduleMatch.id];
+          byConcert[c.id] = {
+            ...(byConcert[c.id] || {}),
+            [user.id]: local[scheduleMatch.id],
+          };
+        }
+      });
+
+      setMyAttendance(mine);
+      setRsvpByConcert(byConcert);
+    },
+    [supabase, user]
+  );
+
   useEffect(() => {
     fetchUserData();
   }, [fetchUserData]);
 
   useEffect(() => {
-    if (userChoirId) {
-      fetchConcerts();
-      fetchUserAttendance();
-    }
-  }, [userChoirId, fetchConcerts, fetchUserAttendance]);
+    if (!userChoirId) return;
+    (async () => {
+      await fetchChoirMembers();
+      await fetchConcerts();
+    })();
+  }, [userChoirId, fetchChoirMembers, fetchConcerts]);
 
-  /* --- MEMBER ATTENDANCE HANDLER --- */
+  useEffect(() => {
+    if (concerts.length) {
+      fetchAllRsvps(concerts);
+    }
+  }, [concerts, fetchAllRsvps]);
+
   const handleAttendance = async (concertId, attending) => {
-    if (!user) return;
+    if (!user) {
+      Swal.fire({
+        icon: "info",
+        title: "Inicia sesión",
+        text: "Debes iniciar sesión para confirmar asistencia.",
+      });
+      return;
+    }
+
+    writeLocalRsvp(user.id, concertId, attending);
+
+    const dbId = await resolveDbConcertId(concertId);
+    const key = dbId || concertId;
+
+    setMyAttendance((prev) => ({
+      ...prev,
+      [concertId]: attending,
+      ...(dbId ? { [dbId]: attending } : {}),
+    }));
+    setRsvpByConcert((prev) => ({
+      ...prev,
+      [key]: {
+        ...(prev[key] || {}),
+        [user.id]: attending,
+      },
+      ...(dbId && dbId !== concertId
+        ? {
+            [concertId]: {
+              ...(prev[concertId] || {}),
+              [user.id]: attending,
+            },
+          }
+        : {}),
+    }));
+
+    if (!dbId) {
+      Swal.fire({
+        icon: "warning",
+        title: "Aún no se puede compartir",
+        text: "Abre Conciertos una vez como admin para publicar los eventos. Tu respuesta quedó guardada en este dispositivo.",
+      });
+      return;
+    }
 
     const { error } = await supabase.from("concert_attendance").upsert(
       [
         {
-          concert_id: concertId,
+          concert_id: dbId,
           user_id: user.id,
           attending,
-          responded_at: new Date(),
+          responded_at: new Date().toISOString(),
         },
       ],
       { onConflict: "concert_id,user_id" }
     );
 
-    if (!error) {
-      setAttendance((prev) => ({ ...prev, [concertId]: attending }));
-    } else {
+    if (error) {
       console.error("Error saving attendance:", error);
+      Swal.fire({
+        icon: "error",
+        title: "No se pudo guardar",
+        text: error.message,
+      });
+      return;
+    }
+
+    // Refresh list so schedule ids become DB uuids for everyone
+    if (dbId !== concertId) {
+      await fetchConcerts();
     }
   };
 
-  /* --- ADMIN: CANCEL CONCERT --- */
   const cancelConcert = async (concertId) => {
+    if (!isUuid(concertId)) return;
     await supabase
       .from("concerts")
       .update({ is_cancelled: true })
@@ -137,7 +421,6 @@ export default function Conciertos() {
     fetchConcerts();
   };
 
-  /* --- ADMIN: CREATE CONCERT --- */
   const createConcert = async (e) => {
     e.preventDefault();
     if (!userChoirId) return;
@@ -174,115 +457,58 @@ export default function Conciertos() {
     }
   };
 
-  /* --- ESCAPE HTML --- */
   const escapeHtml = (unsafe) =>
-    String(unsafe)
+    String(unsafe || "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#039;");
 
-  /* --- FETCH HTML TABLE (mobile modal) --- */
-  const fetchAttendeesHtml = async (concertId) => {
-    const { data, error } = await supabase
-      .from("concert_attendance")
-      .select(
-        `
-        id,
-        attending,
-        responded_at,
-        user:attendance_user_rel (
-          nombre, email, cuerda, fecha_nacimiento, localidad
-        )
-      `
-      )
-      .eq("concert_id", concertId)
-      .eq("attending", true)
-      .order("responded_at", { ascending: true });
-
-    if (error) return "Error cargando asistentes";
-
-    if (!data.length)
-      return `<div class='text-center text-gray-600'>No hay asistentes confirmados aún.</div>`;
-
-    const rows = data
-      .map((a) => {
-        const u = a.user || {};
-        return `
-        <tr>
-          <td>${escapeHtml(u.nombre || "-")}</td>
-          <td>${escapeHtml(u.email || "-")}</td>
-          <td>${escapeHtml(u.cuerda || "-")}</td>
-          <td>${
-            u.fecha_nacimiento
-              ? new Date(u.fecha_nacimiento).toLocaleDateString()
-              : "-"
-          }</td>
-          <td>${escapeHtml(u.localidad || "-")}</td>
-        </tr>`;
-      })
-      .join("");
-
-    return `
-      <div style="max-height:60vh; overflow:auto;">
-        <table class="swal-table">
-          <thead>
-            <tr>
-              <th>Nombre</th>
-              <th>Correo</th>
-              <th>Cuerda</th>
-              <th>Fecha</th>
-              <th>Localidad</th>
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>`;
-  };
-
-  /* --- TOGGLE ATTENDEES --- */
   const handleToggleAttendees = async (concertId) => {
     if (isSmallScreen) {
-      const html = await fetchAttendeesHtml(concertId);
+      const map = rsvpByConcert[concertId] || {};
+      const yesIds = Object.keys(map).filter((uid) => map[uid] === true);
+      const yesMembers = choirMembers.filter((m) => yesIds.includes(m.id));
+      const html = yesMembers.length
+        ? `<ul class="text-left space-y-1">${yesMembers
+            .map((m) => `<li>• ${escapeHtml(m.name)}</li>`)
+            .join("")}</ul>`
+        : `<div class='text-center text-gray-600'>Nadie ha confirmado aún.</div>`;
+
       Swal.fire({
         title: "Lista de asistentes",
         html,
-        width: "95%",
-        showCloseButton: true,
+        width: 420,
         showConfirmButton: false,
+        showCloseButton: true,
       });
-    } else {
-      setShowAttendeesFor((prev) => (prev === concertId ? null : concertId));
+      return;
     }
+    setShowAttendeesFor((prev) => (prev === concertId ? null : concertId));
   };
 
-  /* ------------------------- UI -------------------------- */
-
   return (
-    <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
+    <div className="flex-1 space-y-6 p-4 md:p-8 pt-6">
       <div className="flex items-center justify-between">
         <h2 className="text-3xl font-bold">Conciertos</h2>
-
         {isAdmin && (
           <button
-            onClick={() => setShowForm((prev) => !prev)}
-            className="flex items-center py-2 px-4 bg-gray-800 text-white rounded"
+            type="button"
+            onClick={() => setShowForm((s) => !s)}
+            className="btn-brand flex items-center"
           >
-            <PlusCircle className="mr-2 " />
-            {showForm ? "Cerrar formulario" : "Crear concierto"}
+            <PlusCircle className="mr-2 h-5 w-5" />
+            Nuevo
           </button>
         )}
       </div>
 
-      {/* CREATE FORM */}
       {isAdmin && showForm && (
         <form
           onSubmit={createConcert}
-          className="border rounded p-6 bg-white dark:bg-gray-800 space-y-4"
+          className="space-y-3 border rounded-xl p-4 bg-white"
         >
-          <h3 className="text-xl font-semibold">Nuevo Concierto</h3>
-
           <input
             type="text"
             placeholder="Título"
@@ -293,7 +519,6 @@ export default function Conciertos() {
             required
             className="w-full border rounded px-3 py-2"
           />
-
           <textarea
             placeholder="Descripción"
             value={newConcert.description}
@@ -302,7 +527,6 @@ export default function Conciertos() {
             }
             className="w-full border rounded px-3 py-2"
           />
-
           <input
             type="text"
             placeholder="Lugar"
@@ -312,7 +536,6 @@ export default function Conciertos() {
             }
             className="w-full border rounded px-3 py-2"
           />
-
           <input
             type="text"
             placeholder="Dirección"
@@ -322,7 +545,6 @@ export default function Conciertos() {
             }
             className="w-full border rounded px-3 py-2"
           />
-
           <input
             type="text"
             placeholder="Repertorio (separa con comas)"
@@ -332,33 +554,30 @@ export default function Conciertos() {
             }
             className="w-full border rounded px-3 py-2"
           />
-
-          <button
-            type="submit"
-            className="bg-green-600 text-white px-4 py-2 rounded"
-          >
+          <button type="submit" className="btn-brand">
             Guardar concierto
           </button>
         </form>
       )}
 
-      {/* TABS */}
       <div className="flex border-b">
         <button
+          type="button"
           onClick={() => setActiveTab("upcoming")}
           className={`py-2 px-4 ${
             activeTab === "upcoming"
-              ? "border-b-2 border-blue-500 text-blue-600"
+              ? "border-b-2 border-primary-500 text-primary-700"
               : ""
           }`}
         >
           Próximos
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab("past")}
           className={`py-2 px-4 ${
             activeTab === "past"
-              ? "border-b-2 border-blue-500 text-blue-600"
+              ? "border-b-2 border-primary-500 text-primary-700"
               : ""
           }`}
         >
@@ -366,208 +585,218 @@ export default function Conciertos() {
         </button>
       </div>
 
-      {/* UPCOMING CONCERTS */}
       {activeTab === "upcoming" &&
         concerts
           .filter((c) => !c.is_cancelled)
-          .map((concert) => (
-            <div
-              key={concert.id}
-              className="border rounded p-6 bg-white dark:bg-gray-800"
-            >
-              <header className="mb-4">
-                <h3 className="text-xl font-semibold">{concert.title}</h3>
-                <p className="text-gray-600">{concert.description}</p>
-              </header>
+          .map((concert) => {
+            const eventRsvp = rsvpByConcert[concert.id] || {};
+            const { members: seatingMembers, attendanceByUserId: seatAttendance } =
+              buildAttendanceSeating(
+                CORAXALIA_ROSTER,
+                choirMembers,
+                eventRsvp
+              );
+            const yesCount = Object.values(eventRsvp).filter(
+              (v) => v === true
+            ).length;
+            const yesNames = choirMembers
+              .filter((m) => eventRsvp[m.id] === true)
+              .map((m) => m.name);
 
-              <div className="grid md:grid-cols-2 gap-4">
-                {/* INFO */}
-                <div className="space-y-4">
-                  <div className="flex items-center">
-                    <Calendar className="mr-2" />
-                    {new Date(concert.created_at).toLocaleDateString()}
-                  </div>
+            return (
+              <div
+                key={concert.id}
+                className="border rounded-xl p-6 bg-white dark:bg-gray-800 space-y-5"
+              >
+                <header>
+                  <h3 className="text-xl font-semibold">{concert.title}</h3>
+                  <p className="text-gray-600">{concert.description}</p>
+                </header>
 
-                  <div className="flex items-center">
-                    <MapPin className="mr-2" />
-                    <div>
-                      <div>{concert.venue}</div>
-                      <div className="text-gray-500">{concert.address}</div>
+                <div
+                  className={`grid gap-4 md:items-start ${
+                    !isAdmin ? "md:grid-cols-2" : ""
+                  }`}
+                >
+                  {/* Details + summary */}
+                  <div className="space-y-4">
+                    <div className="flex items-center">
+                      <Calendar className="mr-2 shrink-0" />
+                      {new Date(
+                        concert.date || concert.created_at
+                      ).toLocaleString("es-ES", {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
                     </div>
-                  </div>
-
-                  {concert.repertoire && (
-                    <div className="flex items-start">
-                      <Music className="mr-2 mt-1" />
+                    <div className="flex items-center">
+                      <MapPin className="mr-2 shrink-0" />
                       <div>
-                        <strong>Repertorio:</strong>
-                        <ul className="list-disc list-inside text-sm">
-                          {JSON.parse(concert.repertoire).map((p, i) => (
-                            <li key={i}>{p}</li>
-                          ))}
-                        </ul>
+                        <div>{concert.venue}</div>
+                        <div className="text-gray-500">{concert.address}</div>
                       </div>
                     </div>
-                  )}
-                </div>
+                    {concert.repertoire && (
+                      <div className="flex items-start">
+                        <Music className="mr-2 mt-1 shrink-0" />
+                        <div>
+                          <strong>Repertorio:</strong>
+                          <ul className="space-y-1 text-sm">
+                            {(() => {
+                              try {
+                                return JSON.parse(concert.repertoire).map(
+                                  (p, i) => (
+                                    <li
+                                      key={i}
+                                      className="flex items-center gap-1"
+                                    >
+                                      <span>•</span>
+                                      <ScoreLink title={p} />
+                                    </li>
+                                  )
+                                );
+                              } catch {
+                                return null;
+                              }
+                            })()}
+                          </ul>
+                        </div>
+                      </div>
+                    )}
 
-                {/* ACTIONS */}
-                <div className="flex flex-col justify-between">
-                  {/* MEMBER ACTIONS */}
-                  {!isAdmin && (
-                    <div className="bg-gray-100 p-4 rounded">
-                      <h4 className="font-semibold mb-2">
-                        ¿Puedes asistir a este concierto?
-                      </h4>
+                    <div className="flex items-center gap-2 text-sm text-gray-700">
+                      <Users className="h-4 w-4" />
+                      <span>
+                        Confirman asistencia: <strong>{yesCount}</strong>
+                      </span>
+                    </div>
+                    {yesNames.length > 0 && (
+                      <p className="text-sm text-gray-600">
+                        {yesNames.join(", ")}
+                      </p>
+                    )}
 
-                      <div className="flex space-x-2">
+                    {isAdmin && (
+                      <div className="space-y-3 pt-1">
                         <button
+                          type="button"
+                          onClick={() => cancelConcert(concert.id)}
+                          className="btn-brand flex items-center justify-center"
+                          disabled={!isUuid(concert.id)}
+                        >
+                          <XCircle className="mr-2" />
+                          Cancelar concierto
+                        </button>
+                        <button
+                          type="button"
+                          className="flex items-center text-sm text-gray-700"
+                          onClick={() => handleToggleAttendees(concert.id)}
+                        >
+                          <Users className="mr-2 h-4 w-4" />
+                          Ver lista de asistentes
+                        </button>
+                        {!isSmallScreen &&
+                          showAttendeesFor === concert.id && (
+                            <div className="mt-2 border rounded bg-gray-50 p-4">
+                              <h4 className="font-semibold mb-2">
+                                Lista de asistentes
+                              </h4>
+                              {yesNames.length === 0 ? (
+                                <p className="text-sm text-gray-500">
+                                  Nadie ha confirmado aún.
+                                </p>
+                              ) : (
+                                <ul className="text-sm space-y-1">
+                                  {yesNames.map((name) => (
+                                    <li key={name}>• {name}</li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Member-only RSVP */}
+                  {!isAdmin && (
+                    <div className="bg-gray-100 p-4 rounded-xl self-start max-w-sm md:justify-self-end w-full">
+                      <h4 className="font-semibold mb-2 text-sm">
+                        ¿Puedes asistir?
+                      </h4>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
                           onClick={() => handleAttendance(concert.id, true)}
-                          className={`px-4 py-2 rounded ${
-                            attendance[concert.id]
-                              ? "bg-green-600 text-white"
-                              : "border border-green-600 text-green-600"
+                          className={`px-4 py-2 rounded font-medium ${
+                            myAttendance[concert.id] === true
+                              ? "btn-brand"
+                              : "btn-brand-outline"
                           }`}
                         >
                           Sí
                         </button>
-
                         <button
+                          type="button"
                           onClick={() => handleAttendance(concert.id, false)}
-                          className={`px-4 py-2 rounded ${
-                            attendance[concert.id] === false
-                              ? "bg-red-600 text-white"
-                              : "border border-red-600 text-red-600"
+                          className={`px-4 py-2 rounded font-medium ${
+                            myAttendance[concert.id] === false
+                              ? "btn-accent"
+                              : "btn-accent-outline"
                           }`}
                         >
                           No
                         </button>
                       </div>
-                    </div>
-                  )}
-
-                  {/* ADMIN ACTIONS */}
-                  {isAdmin && (
-                    <div className="space-y-3">
-                      <button
-                        onClick={() => cancelConcert(concert.id)}
-                        className="flex items-center justify-center px-4 py-2 bg-red-600 text-white rounded"
-                      >
-                        <XCircle className="mr-2" />
-                        Cancelar concierto
-                      </button>
-
-                      <div
-                        className="flex items-center cursor-pointer"
-                        onClick={() => handleToggleAttendees(concert.id)}
-                      >
-                        <Users className="mr-2" />
-                        Asistentes:{" "}
-                        <AttendanceCounter
-                          concertId={concert.id}
-                          supabase={supabase}
-                        />
-                      </div>
-
-                      {!isSmallScreen &&
-                        showAttendeesFor === concert.id && (
-                          <AttendeeTable
-                            concertId={concert.id}
-                            supabase={supabase}
-                          />
+                      {myAttendance[concert.id] === true && (
+                        <p className="mt-2 text-sm font-semibold text-emerald-700">
+                          Estado: Voy
+                        </p>
+                      )}
+                      {myAttendance[concert.id] === false && (
+                        <p className="mt-2 text-sm font-semibold text-rose-700">
+                          Estado: No voy
+                        </p>
+                      )}
+                      {myAttendance[concert.id] !== true &&
+                        myAttendance[concert.id] !== false && (
+                          <p className="mt-2 text-sm text-gray-500">
+                            Aún no has respondido
+                          </p>
                         )}
                     </div>
                   )}
                 </div>
+
+                {/* Semicircle attendance */}
+                <div className="rounded-xl border border-gray-200 bg-slate-50/60 px-2 py-1.5 md:px-3 md:py-2">
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-semibold text-gray-900">
+                      Asistencia del coro
+                    </h4>
+                    <span className="text-[11px] text-gray-500">
+                      Gris = todos · color = Voy
+                    </span>
+                  </div>
+                  <ChoirSemicircle
+                    members={seatingMembers}
+                    attendanceByUserId={seatAttendance}
+                    mode="attendance"
+                    compact
+                  />
+                </div>
               </div>
-            </div>
-          ))}
-    </div>
-  );
-}
+            );
+          })}
 
-/* ---------------------------------------------------- */
-/* ADMIN COUNTER */
-function AttendanceCounter({ concertId, supabase }) {
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    const load = async () => {
-      const { count } = await supabase
-        .from("concert_attendance")
-        .select("*", { count: "exact", head: true })
-        .eq("concert_id", concertId)
-        .eq("attending", true);
-
-      setCount(count || 0);
-    };
-    load();
-  }, [concertId, supabase]);
-
-  return <strong>{count}</strong>;
-}
-
-/* ---------------------------------------------------- */
-/* ADMIN TABLE */
-function AttendeeTable({ concertId, supabase }) {
-  const [attendees, setAttendees] = useState([]);
-
-  useEffect(() => {
-    const load = async () => {
-      const { data } = await supabase
-        .from("concert_attendance")
-        .select(
-          `
-        attending,
-        user:attendance_user_rel (
-          nombre, email, cuerda, fecha_nacimiento, localidad
-        )
-      `
-        )
-        .eq("concert_id", concertId)
-        .eq("attending", true)
-        .order("responded_at", { ascending: true });
-
-      setAttendees(data || []);
-    };
-    load();
-  }, [concertId, supabase]);
-
-  return (
-    <div className="mt-4 border rounded bg-gray-50 p-4">
-      <h4 className="font-semibold mb-2">Lista de asistentes</h4>
-
-      <div className="overflow-x-auto">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="bg-gray-200">
-              <th className="px-3 py-2">Nombre</th>
-              <th className="px-3 py-2">Correo</th>
-              <th className="px-3 py-2">Cuerda</th>
-              <th className="px-3 py-2">Fecha</th>
-              <th className="px-3 py-2">Localidad</th>
-            </tr>
-          </thead>
-          <tbody>
-            {attendees.map((a, idx) => {
-              const u = a.user;
-              return (
-                <tr key={idx} className="border-b">
-                  <td className="px-3 py-2">{u?.nombre || "-"}</td>
-                  <td className="px-3 py-2">{u?.email || "-"}</td>
-                  <td className="px-3 py-2">{u?.cuerda || "-"}</td>
-                  <td className="px-3 py-2">
-                    {u?.fecha_nacimiento
-                      ? new Date(u.fecha_nacimiento).toLocaleDateString()
-                      : "-"}
-                  </td>
-                  <td className="px-3 py-2">{u?.localidad || "-"}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      {activeTab === "past" && (
+        <p className="text-sm text-gray-500">
+          No hay conciertos pasados en esta vista.
+        </p>
+      )}
     </div>
   );
 }

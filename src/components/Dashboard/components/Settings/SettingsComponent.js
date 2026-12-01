@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../../../supabase/client";
+import { applyBrandTheme } from "../../../../utils/brandTheme";
 
 const THEME_COLORS = [
-  { name: "Blue", value: "#3b82f6" },
-  { name: "Green", value: "#10b981" },
-  { name: "Red", value: "#ef4444" },
-  { name: "Purple", value: "#8b5cf6" },
-  { name: "Orange", value: "#f97316" },
+  { name: "Naranja", value: "#f97316" },
+  { name: "Coral", value: "#ea580c" },
+  { name: "Ámbar", value: "#d97706" },
+  { name: "Rojo", value: "#dc2626" },
+  { name: "Terracota", value: "#c2410c" },
+  { name: "Morado", value: "#6d28d9" },
 ];
 
 export default function Configuration({ user, setThemeColor }) {
@@ -57,13 +59,13 @@ export default function Configuration({ user, setThemeColor }) {
     };
 
     loadConfiguration();
-  }, [user?.id]);
+  }, [user?.id, setThemeColor]);
 
   // 🔹 Handle live color change (before saving)
   const handleColorSelect = (colorValue) => {
     setSelectedColor(colorValue);
     setThemeColor(colorValue); // instant live preview
-    localStorage.setItem("theme_color", colorValue);
+    applyBrandTheme(colorValue);
   };
 
   // 🔹 Handle logo upload to Supabase Storage
@@ -170,8 +172,8 @@ export default function Configuration({ user, setThemeColor }) {
             file:mr-4 file:py-2 file:px-4 
             file:rounded-md file:border-0 
             file:text-sm file:font-semibold 
-            file:bg-blue-50 file:text-blue-700 
-            hover:file:bg-blue-100"
+            file:bg-orange-50 file:text-orange-800
+            hover:file:bg-orange-100"
         />
         {logoUrl && (
           <div className="mt-4">
@@ -188,7 +190,7 @@ export default function Configuration({ user, setThemeColor }) {
       <button
         onClick={saveConfiguration}
         disabled={saving}
-        className="w-full py-2 bg-blue-600 text-white font-semibold rounded-md hover:bg-blue-700 transition"
+        className="btn-brand w-full font-semibold"
       >
         {saving ? "Saving..." : "Save Configuration"}
       </button>

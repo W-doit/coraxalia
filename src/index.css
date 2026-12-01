@@ -2,20 +2,88 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --brand: #f97316;
+  --brand-strong: #c2410c;
+  --brand-soft: #fff7ed;
+  --brand-ink: #7c2d12;
+  --brand-muted: #fdba74;
+  /* Fixed deep-purple accent (pairs with orange brand) */
+  --accent: #6d28d9;
+  --accent-strong: #5b21b6;
+  --accent-soft: #f5f3ff;
+  --accent-ink: #4c1d95;
+}
 
 @layer components {
-  .btn-primary {
-    @apply bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-md transition-colors;
+  .btn-primary,
+  .btn-brand {
+    @apply text-white font-medium py-2 px-4 rounded-md transition-colors;
+    background-color: var(--brand);
   }
-  
+
+  .btn-primary:hover,
+  .btn-brand:hover {
+    background-color: var(--brand-strong);
+  }
+
+  .btn-accent {
+    @apply text-white font-medium py-2 px-4 rounded-md transition-colors;
+    background-color: var(--accent);
+  }
+
+  .btn-accent:hover {
+    background-color: var(--accent-strong);
+  }
+
+  .btn-accent-outline {
+    @apply font-medium py-2 px-4 rounded-md border transition-colors bg-white;
+    color: var(--accent-ink);
+    border-color: var(--accent);
+  }
+
+  .btn-accent-outline:hover {
+    background-color: var(--accent-soft);
+  }
+
+  .btn-accent-soft {
+    @apply font-medium py-2 px-4 rounded-md transition-colors;
+    background-color: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+
+  .btn-accent-soft:hover {
+    background-color: color-mix(in srgb, var(--accent) 16%, white);
+  }
+
+  .btn-brand-outline {
+    @apply font-medium py-2 px-4 rounded-md border transition-colors bg-white;
+    color: var(--brand-ink);
+    border-color: var(--brand);
+  }
+
+  .btn-brand-outline:hover {
+    background-color: var(--brand-soft);
+  }
+
+  .btn-brand-soft {
+    @apply font-medium py-2 px-4 rounded-md transition-colors;
+    background-color: var(--brand-soft);
+    color: var(--brand-ink);
+  }
+
+  .btn-brand-soft:hover {
+    background-color: color-mix(in srgb, var(--brand) 18%, white);
+  }
+
   .btn-secondary {
     @apply bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium py-2 px-4 rounded-md transition-colors;
   }
-  
+
   .card {
     @apply bg-white dark:bg-gray-800 rounded-lg shadow-md p-6;
   }
-  
+
   .input-field {
     @apply w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-gray-700 dark:text-white;
   }
@@ -26,7 +94,7 @@ body {
 }
 
 .my-swal-btn {
-  background-color: #3085d6;
+  background-color: var(--brand);
   color: white;
   border: none;
   margin-left: 5px;
@@ -37,14 +105,14 @@ body {
   transition: background-color 0.2s;
 }
 .my-swal-btn:hover {
-  background-color: #2874c6;
+  background-color: var(--brand-strong);
 }
 
 .my-swal-btn-yellow {
-  background-color: #f59e0b;
+  background-color: var(--brand);
 }
 .my-swal-btn-yellow:hover {
-  background-color: #d97706;
+  background-color: var(--brand-strong);
 }
 
 .my-swal-btn-gray {

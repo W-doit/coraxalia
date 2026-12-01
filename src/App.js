@@ -1,44 +1,31 @@
-import { Login , Register, Home ,JoinChoir,ChooseChoir,CreateChoir } from "./pages";
+import { Login, Register, Home, JoinChoir, ChooseChoir, CreateChoir, AppEntry, AuthCallback } from "./pages";
 import AdminDashboard from "./components/Dashboard/AdminDashboard";
 import MemberDashboard from "./components/Dashboard/MemberDashboard";
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-
-
+import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 
 function App() {
-//       const fakeUser = {
-//   name: "Maria Gomez",
-//   email: "maria@example.com",
-//   role: "member",
-// };
-//       const fakeUser2 = {
-//   name: "adnane abdellaoui",
-//   email: "adnaneabdellaoui@gmail.com",
-//   role: "admin",
-// };
   return (
+    <Router>
+      <Routes>
+        {/* Public / Notae landing */}
+        <Route path="/" element={<Home />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/auth/callback" element={<AuthCallback />} />
+        <Route path="/join-choir" element={<JoinChoir />} />
+        <Route path="/choose-choir" element={<ChooseChoir />} />
+        <Route path="/create-choir" element={<CreateChoir />} />
 
- <>
+        {/* PWA entry → choir dashboard (not landing) */}
+        <Route path="/app" element={<AppEntry />} />
 
- <Router>
- <Routes>
-         {/* Public Routes */}
-          <Route path="/" element={<Home />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/join-choir" element={<JoinChoir />} />
-          <Route path="/choose-choir" element={<ChooseChoir />} />
-          <Route path="/create-choir" element={<CreateChoir />} />
-
-            {/* Dashboard Routes */}
-        <Route path="/dashboard/admin" element={<AdminDashboard  />} />
+        {/* Choir app */}
+        <Route path="/dashboard/admin" element={<AdminDashboard />} />
         <Route path="/dashboard/member" element={<MemberDashboard />} />
-        {/* Catch-all for undefined routes */}
-          <Route path="*" element={<h1>Page Not Found</h1>} />
-        </Routes>
+
+        <Route path="*" element={<h1>Page Not Found</h1>} />
+      </Routes>
     </Router>
-  
- </>
   );
 }
 
