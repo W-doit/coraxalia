@@ -8,6 +8,8 @@ import {
   LogOut,
   Settings as SettingsIcon,
   Home,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { supabase } from "../../supabase/client";
 import { useNavigate } from "react-router-dom";
@@ -28,6 +30,7 @@ function MemberDashboard({ user: initialUser }) {
   const [user, setUser] = useState(initialUser || null);
   const [loading, setLoading] = useState(!initialUser);
   const [activeSection, setActiveSection] = useState("inicio");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [themeColor] = useState(readStoredBrand());
   const navigate = useNavigate();
 
@@ -116,21 +119,49 @@ function MemberDashboard({ user: initialUser }) {
     background: `linear-gradient(to bottom, ${themeColor}, ${themeColor}cc)`,
   };
 
+  const sidebarWide = !sidebarCollapsed;
+
   return (
     <div className="flex h-screen text-white coraxalia-app">
       {/* Sidebar */}
       <aside
-        className="flex flex-col w-16 md:w-64 transition-all duration-300"
+        className={`relative fixed inset-y-0 left-0 z-10 flex flex-col transition-all duration-300 ${
+          sidebarWide ? "w-64" : "w-16"
+        }`}
         style={sidebarStyle}
       >
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed((v) => !v)}
+          className="absolute -right-3 top-20 z-20 flex h-6 w-6 items-center justify-center rounded-full border border-white/30 bg-white text-gray-700 shadow hover:bg-gray-50"
+          aria-label={sidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
+        >
+          {sidebarCollapsed ? (
+            <ChevronRight className="h-4 w-4" />
+          ) : (
+            <ChevronLeft className="h-4 w-4" />
+          )}
+        </button>
+
         {/* Logo */}
-        <div className="flex items-center h-16 px-4 md:px-6 font-bold text-xl border-b border-white/20">
-          <span className="hidden md:inline">{t("memberDashboard.brand")}</span>
-          <span className="md:hidden text-lg">C</span>
+        <div
+          className={`flex items-center h-16 font-bold text-xl border-b border-white/20 ${
+            sidebarWide ? "px-6" : "px-4 justify-center"
+          }`}
+        >
+          {sidebarWide ? (
+            <span>{t("memberDashboard.brand")}</span>
+          ) : (
+            <span className="text-lg">C</span>
+          )}
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-2 md:px-4 py-4">
+        <nav
+          className={`flex-1 overflow-y-auto py-4 ${
+            sidebarWide ? "px-4" : "px-2"
+          }`}
+        >
           {filteredNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
@@ -139,22 +170,33 @@ function MemberDashboard({ user: initialUser }) {
               <button
                 key={item.id}
                 onClick={() => setActiveSection(item.id)}
-                className={`flex items-center md:justify-start justify-center gap-3 w-full px-3 py-2 rounded-lg mb-1 text-left transition-colors ${
+                title={item.title}
+                className={`flex items-center gap-3 w-full px-3 py-2 rounded-lg mb-1 text-left transition-colors ${
+                  sidebarWide ? "justify-start" : "justify-center"
+                } ${
                   isActive
                     ? "bg-white/30 font-semibold"
                     : "text-white/90 hover:bg-white/20"
                 }`}
               >
-                <Icon className="w-5 h-5" />
-                <span className="hidden md:inline">{item.title}</span>
+                <Icon className="w-5 h-5 shrink-0" />
+                {sidebarWide && <span>{item.title}</span>}
               </button>
             );
           })}
         </nav>
 
-        <div className="border-t border-white/20 p-3 md:p-4 space-y-3 shrink-0 bg-black/10">
-          <InstallAppButton choirName="Coraxalia" />
-          <div className="flex items-center gap-3">
+        <div
+          className={`border-t border-white/20 space-y-3 shrink-0 bg-black/10 ${
+            sidebarWide ? "p-4" : "p-2"
+          }`}
+        >
+          <InstallAppButton choirName="Coraxalia" collapsed={!sidebarWide} />
+          <div
+            className={`flex items-center gap-3 ${
+              sidebarWide ? "" : "justify-center"
+            }`}
+          >
             <div className="flex-shrink-0 rounded-full bg-white/30 w-10 h-10 flex items-center justify-center text-white font-bold text-lg overflow-hidden">
               {user.image_url ? (
                 <img
@@ -166,16 +208,22 @@ function MemberDashboard({ user: initialUser }) {
                 (user.nombre || user.username || "U").charAt(0).toUpperCase()
               )}
             </div>
-            <div className="hidden md:flex flex-col overflow-hidden">
-              <span className="truncate font-semibold">
-                {user.nombre || user.username}
-              </span>
-              <span className="truncate text-sm text-white/80">{user.role}</span>
-            </div>
+            {sidebarWide && (
+              <div className="flex flex-col overflow-hidden">
+                <span className="truncate font-semibold">
+                  {user.nombre || user.username}
+                </span>
+                <span className="truncate text-sm text-white/80">
+                  {user.role}
+                </span>
+              </div>
+            )}
             <button
               onClick={handleSignOut}
               aria-label={t("memberDashboard.logout")}
-              className="ml-auto p-2 rounded hover:bg-white/20 transition"
+              className={`p-2 rounded hover:bg-white/20 transition ${
+                sidebarWide ? "ml-auto" : ""
+              }`}
             >
               <LogOut className="w-5 h-5 text-white" />
             </button>
@@ -184,7 +232,11 @@ function MemberDashboard({ user: initialUser }) {
       </aside>
 
       {/* Content Area */}
-      <main className="flex-1 p-6 overflow-auto bg-white text-gray-800">
+      <main
+        className={`flex-1 p-4 md:p-6 overflow-auto bg-white text-gray-800 min-w-0 transition-all duration-300 ${
+          sidebarWide ? "ml-64" : "ml-16"
+        }`}
+      >
         <SectionContent />
       </main>
     </div>

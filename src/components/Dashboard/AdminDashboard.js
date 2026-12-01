@@ -9,6 +9,8 @@ import {
   Settings as SettingsIcon,
   Users,
   Home,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../supabase/client";
@@ -33,6 +35,7 @@ export default function AdminDashboard() {
 
   const [activeComponent, setActiveComponent] = useState("home");
   const [user, setUser] = useState(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [themeColor, setThemeColor] = useState(readStoredBrand());
 
   useEffect(() => {
@@ -174,20 +177,47 @@ export default function AdminDashboard() {
     }
   };
 
+  const sidebarWide = !sidebarCollapsed;
+
   return (
     <div className="h-screen flex coraxalia-app">
       {/* Sidebar */}
       <div
-        className="text-white flex flex-col fixed h-full z-10 w-16 md:w-64 transition-all duration-300"
+        className={`text-white flex flex-col fixed h-full z-10 transition-all duration-300 ${
+          sidebarWide ? "w-64" : "w-16"
+        }`}
         style={sidebarStyle}
       >
-        <div className="hidden md:block text-2xl font-bold px-6 py-4 border-b border-white/20 shrink-0">
-          {t("adminDashboard.title")}
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed((v) => !v)}
+          className="absolute -right-3 top-20 z-20 flex h-6 w-6 items-center justify-center rounded-full border border-white/30 bg-white text-gray-700 shadow hover:bg-gray-50"
+          aria-label={sidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
+        >
+          {sidebarCollapsed ? (
+            <ChevronRight className="h-4 w-4" />
+          ) : (
+            <ChevronLeft className="h-4 w-4" />
+          )}
+        </button>
+
+        <div
+          className={`font-bold border-b border-white/20 shrink-0 ${
+            sidebarWide
+              ? "text-2xl px-6 py-4"
+              : "text-lg px-2 py-4 text-center"
+          }`}
+        >
+          {sidebarWide ? t("adminDashboard.title") : "C"}
         </div>
 
         {user && (
-          <div className="flex items-center gap-3 px-4 py-4 border-b border-white/20 shrink-0">
-            <div className="rounded-full bg-white/30 w-10 h-10 flex items-center justify-center overflow-hidden">
+          <div
+            className={`flex items-center gap-3 border-b border-white/20 shrink-0 ${
+              sidebarWide ? "px-4 py-4" : "px-2 py-4 justify-center"
+            }`}
+          >
+            <div className="rounded-full bg-white/30 w-10 h-10 flex items-center justify-center overflow-hidden shrink-0">
               {user.image_url ? (
                 <img
                   src={user.image_url}
@@ -201,12 +231,16 @@ export default function AdminDashboard() {
               )}
             </div>
 
-            <div className="hidden md:flex flex-col overflow-hidden">
-              <span className="truncate font-semibold">
-                {user.nombre || user.username}
-              </span>
-              <span className="truncate text-sm text-white/70">{user.role}</span>
-            </div>
+            {sidebarWide && (
+              <div className="flex flex-col overflow-hidden">
+                <span className="truncate font-semibold">
+                  {user.nombre || user.username}
+                </span>
+                <span className="truncate text-sm text-white/70">
+                  {user.role}
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -215,30 +249,47 @@ export default function AdminDashboard() {
             <button
               key={item.key}
               onClick={() => setActiveComponent(item.key)}
-              className={`w-full flex items-center md:justify-start justify-center gap-2 px-4 py-2 rounded-lg hover:bg-white/20 transition ${
-                activeComponent === item.key ? "bg-white/30" : ""
-              }`}
+              title={item.title}
+              className={`w-full flex items-center gap-2 py-2 rounded-lg hover:bg-white/20 transition ${
+                sidebarWide
+                  ? "justify-start px-4"
+                  : "justify-center px-2"
+              } ${activeComponent === item.key ? "bg-white/30" : ""}`}
             >
               {item.icon}
-              <span className="hidden md:inline">{item.title}</span>
+              {sidebarWide && <span>{item.title}</span>}
             </button>
           ))}
         </nav>
 
-        <div className="px-2 md:px-4 py-3 border-t border-white/20 space-y-2 shrink-0 bg-black/10">
-          <InstallAppButton choirName="Coraxalia" />
+        <div
+          className={`py-3 border-t border-white/20 space-y-2 shrink-0 bg-black/10 ${
+            sidebarWide ? "px-4" : "px-2"
+          }`}
+        >
+          <InstallAppButton
+            choirName="Coraxalia"
+            collapsed={!sidebarWide}
+          />
           <button
             onClick={handleLogout}
-            className="w-full flex items-center md:justify-start justify-center gap-2 px-4 py-2 rounded-lg hover:bg-white/20 transition"
+            title={t("adminDashboard.logout")}
+            className={`w-full flex items-center gap-2 py-2 rounded-lg hover:bg-white/20 transition ${
+              sidebarWide ? "justify-start px-4" : "justify-center px-2"
+            }`}
           >
             <LogOut size={18} />
-            <span className="hidden md:inline">{t("adminDashboard.logout")}</span>
+            {sidebarWide && <span>{t("adminDashboard.logout")}</span>}
           </button>
         </div>
       </div>
 
       {/* Main content */}
-      <div className="flex-1 overflow-auto bg-gray-50 p-6 ml-16 md:ml-64">
+      <div
+        className={`flex-1 overflow-auto bg-gray-50 p-4 md:p-6 min-w-0 transition-all duration-300 ${
+          sidebarWide ? "ml-64" : "ml-16"
+        }`}
+      >
         {renderActiveComponent()}
       </div>
     </div>

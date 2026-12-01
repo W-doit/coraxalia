@@ -63,28 +63,112 @@ export function getCategoryFolderUrl(categoryLabel) {
   return folder?.folderUrl || SCORES_DRIVE_FOLDER;
 }
 
-/** Canonical catalogue for schedule / click-through */
+function driveFileUrl(fileId) {
+  return `https://drive.google.com/file/d/${fileId}/view`;
+}
+
+/**
+ * Canonical catalogue for schedule / click-through / repertoire seeding.
+ * Titles match the member dropdown (A–Z via localeCompare es).
+ */
 export const scoresCatalog = [
+  {
+    title: "Campanas de la Mezquita",
+    aliases: ["las campanas de la mezquita", "campanas de la mezquita"],
+    composer: "",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("1BLf2Z6t2jkzhWCgs_S2Mqb-QVY2grl6d"),
+  },
+  {
+    title: "Christmas Lullaby",
+    aliases: ["christmas llullaby", "christmas llulaby", "christmas lullaby"],
+    composer: "",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("19jNyGWF3fwFOrCzUZqYeIzNVFSYkQ2Af"),
+  },
+  {
+    title: "Dadme Albricias",
+    aliases: ["dadmme albricias", "dadme albricias"],
+    composer: "",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("1o7By6bXGBoug3MCEn-3wOmEBU7OxOGFz"),
+  },
+  {
+    title: "Dindirindin",
+    aliases: ["dindirindin"],
+    composer: "",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("18AR6SZNr5P8NedsRoD0E8T7i2Sntnctq"),
+  },
+  {
+    title: "El romance del ciego",
+    aliases: ["romance del ciego", "el romance del ciego"],
+    composer: "",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("1obffpYPb7Lunu8g7G0fLspu1YYoxGtIy"),
+  },
+  {
+    title: "Gloria",
+    aliases: ["gloria", "gloria de sonja poorman", "gloria sonja poorman"],
+    composer: "Sonja Poorman",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("17T6A6sx3JSWMrER63vc01w98RZfoSRZa"),
+  },
   {
     title: "Happy Xmas",
     aliases: ["happy xmas", "happy christmas", "war is over"],
     composer: "John Lennon & Yoko Ono",
     category: "Navidad",
-    scoreUrl: "", // paste Google Drive file link
+    scoreUrl: driveFileUrl("1ZiTqYMQaEOrAhsdaNamMdgIBgCma--l8"),
   },
   {
-    title: "La nieve",
+    title: "Hark the Herald",
+    aliases: ["hark the herald", "hark the herald angels sing"],
+    composer: "arr. David Willcocks",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("1PApCIuT9eD08eMa5iuXONLldxNiTEmlX"),
+  },
+  {
+    title: "La Nieve",
     aliases: ["la nieve"],
     composer: "",
     category: "Navidad",
-    scoreUrl: "",
+    scoreUrl: driveFileUrl("11IsOIjG0n8OVIPRlqXedHwk6YmjwzIYe"),
+  },
+  {
+    title: "No la devemos dormir",
+    aliases: ["no la devemos dormir"],
+    composer: "",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("1zgMfhPSX1sBy-OgKyx-WzK-WEvH9uyq5"),
+  },
+  {
+    title: "Tu scendi dalle stelle",
+    aliases: ["tu scendi da le stelle", "tu scendi dalle stelle"],
+    composer: "",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("1BAOmZ2cLVKPpI8bSYqVUL_KgBtm36Evv"),
+  },
+  {
+    title: "Villancico Mexicano",
+    aliases: ["villancico mejicano", "villancico mexicano"],
+    composer: "",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("1qMU87fwDI0Z8Gz336jXtuHD8z0kem9Kj"),
   },
   {
     title: "When You Believe",
     aliases: ["when you believe", "when you belive"],
-    composer: "Stephen Schwartz",
+    composer: "Stephen Schwartz / John Leavitt",
     category: "Navidad",
-    scoreUrl: "",
+    scoreUrl: driveFileUrl("1j3RPX7Y74tt8ZJoi-O-Tyqkcwzzv4mrQ"),
+  },
+  {
+    title: "White Christmas",
+    aliases: ["white christmas"],
+    composer: "Irving Berlin",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("1TIoVVOJCmVDqdvb6Q5FULf2HPZBArpk0"),
   },
 ];
 
@@ -122,4 +206,23 @@ export function getScoreOpenUrl(title) {
   if (score?.category) return getCategoryFolderUrl(score.category);
 
   return SCORES_DRIVE_FOLDER || null;
+}
+
+/** Extract Google Drive file id from common share URL shapes */
+export function extractDriveFileId(url) {
+  const value = String(url || "");
+  const fileMatch = value.match(/\/file\/d\/([^/]+)/);
+  if (fileMatch?.[1]) return fileMatch[1];
+  const idMatch = value.match(/[?&]id=([^&]+)/);
+  if (idMatch?.[1]) return decodeURIComponent(idMatch[1]);
+  const openMatch = value.match(/\/open\?id=([^&]+)/);
+  if (openMatch?.[1]) return decodeURIComponent(openMatch[1]);
+  return null;
+}
+
+/** Embeddable Drive preview URL for a PDF share link */
+export function getDrivePreviewUrl(url) {
+  const id = extractDriveFileId(url);
+  if (!id) return null;
+  return `https://drive.google.com/file/d/${id}/preview`;
 }
