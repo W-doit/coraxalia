@@ -58,10 +58,18 @@
     "passwordLabel": "Password",
     "passwordPlaceholder": "Enter your password",
     "button": "Login",
+    "googleButton": "Continue with Google",
+    "googleLoading": "Connecting with Google…",
+    "googleFailed": "Could not sign in with Google",
+    "orEmail": "or with email",
     "noAccount": "Don't have an account?",
     "registerLink": "Register",
     "errorTitle": "Login Failed",
-    "successTitle": "Login Successful!"
+    "successTitle": "Login Successful!",
+    "confirmPendingTitle": "Confirm your email",
+    "confirmPendingText": "We sent you a confirmation link. Open it, then sign in here.",
+    "emailNotConfirmedTitle": "Email not confirmed",
+    "emailNotConfirmedText": "Confirm your email before signing in. Check your inbox (and spam) and click the link."
   },
     "register": {
     "title": "Register",
@@ -86,9 +94,10 @@
     "choiceText": "Do you want to create a new choir or join an existing one?",
     "createChoir": "Create Choir",
     "joinChoir": "Join Choir",
-    "confirmEmailText": "A confirmation email has been sent. Please verify your email before logging in.",
+    "confirmEmailTitle": "Confirm your email",
+    "confirmEmailText": "We sent you a confirmation email. Open it and confirm your account before logging in.",
+    "confirmEmailHint": "After confirming, come back here and sign in (as admin or member).",
     "goToLogin": "Go to Login"
-
   },
    "adminDashboard": {
     "title": "Admin Panel",
@@ -102,7 +111,6 @@
       "repertoire": "Repertoire",
       "payments": "Payments",
       "members": "Members",
-      "statistics": "Statistics",
       "settings": "Settings"
     },
     "components": {
@@ -123,7 +131,6 @@
       "concerts": "Concerts",
       "repertoire": "Repertoire",
       "payments": "Payments",
-      "statistics": "Statistics",
       "settings": "Settings"
     }
   }

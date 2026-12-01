@@ -1,65 +1,89 @@
-import React, { useState } from "react";
-import { Link, useNavigate } from 'react-router-dom';
-import Swal from 'sweetalert2';
-import { supabase } from '../../supabase/client';
+import React, { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Eye, EyeOff } from "lucide-react";
+import Swal from "sweetalert2";
+import { supabase } from "../../supabase/client";
 import { useTranslation } from "react-i18next";
+import {
+  getChoirIntent,
+  setChoirIntent,
+} from "../../utils/choirIntent";
+import {
+  ensureUserProfile,
+  resolvePostLoginRoute,
+} from "../../utils/auth";
 
 function Login() {
   const { t } = useTranslation();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const pendingEmail = location.state?.email || "";
+  const showConfirmNotice = Boolean(location.state?.emailConfirmationPending);
 
-const handlerLogin = async (e) => {
-  e.preventDefault();
+  const [email, setEmail] = useState(pendingEmail);
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
+  const intent = getChoirIntent();
+  const choirName =
+    searchParams.get("choir") || intent?.choirName || "";
+  const role = searchParams.get("role") || intent?.role || "";
 
-  if (error) {
-    Swal.fire({
-      icon: 'error',
-      title: t("login.errorTitle"),
-      text: error.message,
+  useEffect(() => {
+    if (choirName && role) {
+      setChoirIntent({ choirName, role, createOwn: false });
+    }
+  }, [choirName, role]);
+
+  const routeAfterLogin = async (user) => {
+    await ensureUserProfile(supabase, user);
+    const route = await resolvePostLoginRoute(supabase, user.id);
+    navigate(route);
+  };
+
+  const handlerLogin = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
     });
-    return;
-  }
 
-  // get current logged in user
-  const user = data.user;
+    if (error) {
+      setLoading(false);
+      const needsConfirm =
+        /email not confirmed/i.test(error.message) ||
+        error.code === "email_not_confirmed";
 
-  // get user's role from users table
-  const { data: userData, error: roleError } = await supabase
-    .from('users')
-    .select('role')
-    .eq('id', user.id)
-    .single();
+      Swal.fire({
+        icon: needsConfirm ? "info" : "error",
+        title: needsConfirm
+          ? t("login.emailNotConfirmedTitle")
+          : t("login.errorTitle"),
+        text: needsConfirm
+          ? t("login.emailNotConfirmedText")
+          : error.message,
+      });
+      return;
+    }
 
-  if (roleError) {
-    console.error('Role fetch error:', roleError);
-  }
+    await routeAfterLogin(data.user);
+    setLoading(false);
 
-  // redirect based on role
-  if (userData?.role === 'admin') {
-    navigate('/dashboard/admin');
-  } else if (userData?.role === 'member') {
-    navigate('/dashboard/member');
-  } else {
-    // fallback if user has no role (maybe old account)
-    navigate('/choose-choir');
-  }
+    Swal.fire({
+      icon: "success",
+      title: t("login.successTitle"),
+      showConfirmButton: false,
+      timer: 1500,
+    });
+  };
 
-  // optional success popup
-  Swal.fire({
-    icon: 'success',
-    title: t("login.successTitle"),
-    showConfirmButton: false,
-    timer: 1500,
-  });
-};
-
+  const registerLink = choirName && role
+    ? `/register?choir=${encodeURIComponent(choirName)}&role=${role}`
+    : "/register";
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-r from-red-400 to-orange-400">
@@ -67,9 +91,29 @@ const handlerLogin = async (e) => {
         <h2 className="text-3xl font-bold text-center text-red-600 mb-6">
           {t("login.title")}
         </h2>
+
+        {choirName && role && (
+          <div className="mb-4 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800">
+            <p>
+              {role === "admin" ? t("choirs.admin") : t("choirs.member")}
+              {" · "}
+              <span className="font-semibold">{choirName}</span>
+            </p>
+          </div>
+        )}
+
+        {showConfirmNotice && (
+          <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900">
+            <p className="font-semibold">{t("login.confirmPendingTitle")}</p>
+            <p className="mt-1">{t("login.confirmPendingText")}</p>
+          </div>
+        )}
+
         <form onSubmit={handlerLogin}>
           <div className="mb-4">
-            <label className="block text-gray-700 mb-2">{t("login.emailLabel")}</label>
+            <label className="block text-gray-700 mb-2">
+              {t("login.emailLabel")}
+            </label>
             <input
               type="email"
               value={email}
@@ -80,30 +124,50 @@ const handlerLogin = async (e) => {
             />
           </div>
           <div className="mb-4">
-            <label className="block text-gray-700 mb-2">{t("login.passwordLabel")}</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t("login.passwordPlaceholder")}
-              required
-              className="w-full px-4 py-2 border rounded-xl"
-            />
+            <label className="block text-gray-700 mb-2">
+              {t("login.passwordLabel")}
+            </label>
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={t("login.passwordPlaceholder")}
+                required
+                className="w-full px-4 py-2 pr-11 border rounded-xl"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 hover:text-gray-700"
+                aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              >
+                {showPassword ? (
+                  <EyeOff className="h-5 w-5" />
+                ) : (
+                  <Eye className="h-5 w-5" />
+                )}
+              </button>
+            </div>
           </div>
-          <button className="w-full bg-red-500 hover:bg-orange-500 text-white py-2 rounded-xl">
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-red-500 hover:bg-orange-500 text-white py-2 rounded-xl disabled:opacity-60"
+          >
             {t("login.button")}
           </button>
 
           <p className="text-sm text-center mt-4 text-gray-600">
-            {t("login.noAccount")}{' '}
-            <Link to="/register" className="text-orange-600 hover:underline">
+            {t("login.noAccount")}{" "}
+            <Link to={registerLink} className="text-orange-600 hover:underline">
               {t("login.registerLink")}
             </Link>
           </p>
-
         </form>
       </div>
     </div>
   );
 }
+
 export default Login;

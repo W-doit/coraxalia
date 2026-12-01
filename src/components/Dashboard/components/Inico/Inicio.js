@@ -1,97 +1,146 @@
-import React, { useState, useEffect } from "react";
-import { CalendarDays, Music, Users as UsersIcon } from "lucide-react";
-// import { supabase } from "../../../../supabase/client"; // ⛔️ Commented out
+import React, { useEffect, useMemo, useState } from "react";
+import { Cake, CalendarDays, MapPin, Music, Users as UsersIcon } from "lucide-react";
+import {
+  events,
+  nextEvent,
+  nextRehearsal,
+  rehearsals,
+  upcomingItems,
+} from "../../../../data/coraxaliaSchedule";
+import { supabase } from "../../../../supabase/client";
+import ScoreLink from "../ScoreLink";
+
+function startOfDay(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function parseBirthDate(value) {
+  if (!value) return null;
+  // date columns come as YYYY-MM-DD
+  const [y, m, d] = String(value).slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+}
+
+function nextBirthdayOccurrence(fechaNacimiento, from = new Date()) {
+  const birth = parseBirthDate(fechaNacimiento);
+  if (!birth) return null;
+  const today = startOfDay(from);
+  let next = new Date(today.getFullYear(), birth.getMonth(), birth.getDate());
+  if (next < today) {
+    next = new Date(today.getFullYear() + 1, birth.getMonth(), birth.getDate());
+  }
+  return next;
+}
+
+function daysUntil(date, from = new Date()) {
+  const ms = startOfDay(date) - startOfDay(from);
+  return Math.round(ms / (1000 * 60 * 60 * 24));
+}
+
+function displayName(member) {
+  return member.nombre || member.username || member.email || "Miembro";
+}
 
 export default function Inicio() {
-  // 🔹 Mock Data (static demo)
-  const mockRehearsal = {
-    id: 1,
-    date: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
-    location: "Sala Coral Central",
-  };
+  const soonRehearsal = useMemo(() => nextRehearsal(), []);
+  const soonEvent = useMemo(() => nextEvent(), []);
+  const upcoming = useMemo(() => upcomingItems(), []);
+  const [members, setMembers] = useState([]);
+  const [loadingBirthdays, setLoadingBirthdays] = useState(true);
 
-  const mockConcert = {
-    id: 2,
-    date: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
-    location: "Teatro Municipal",
-  };
-
-  const mockAnnouncements = [
-    {
-      id: 1,
-      title: "Ensayo Extraordinario",
-      content: "Este sábado tendremos un ensayo general con los solistas.",
-      created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    {
-      id: 2,
-      title: "Uniformes Nuevos",
-      content: "Se entregarán los nuevos uniformes en el próximo ensayo.",
-      created_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    {
-      id: 3,
-      title: "Repertorio Actualizado",
-      content: "Se añadió un nuevo villancico al repertorio de Navidad.",
-      created_at: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-  ];
-
-  const mockMemberCount = 24;
-
-  const mockEvents = [
-    { type: "rehearsal", ...mockRehearsal },
-    { type: "concert", ...mockConcert },
-  ];
-
-  // ✅ State using mock data
-  const [nextRehearsal, setNextRehearsal] = useState(mockRehearsal);
-  const [nextConcert, setNextConcert] = useState(mockConcert);
-  const [memberCount, setMemberCount] = useState(mockMemberCount);
-  const [announcements, setAnnouncements] = useState(mockAnnouncements);
-  const [events, setEvents] = useState(mockEvents);
-
-  /* 
-  // 🔸 Original Supabase code (commented out for demo)
   useEffect(() => {
-    async function load() {
-      const { data: session } = await supabase.auth.getSession();
-      const user = session?.user;
-      if (!user) return;
+    let cancelled = false;
 
-      const { data: profile } = await supabase
-        .from("users").select("choir_id").eq("id", user.id).single();
+    const load = async () => {
+      setLoadingBirthdays(true);
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user || cancelled) {
+        if (!cancelled) setLoadingBirthdays(false);
+        return;
+      }
 
-      const choirId = profile?.choir_id;
+      const { data: me } = await supabase
+        .from("users")
+        .select("choir_id")
+        .eq("id", user.id)
+        .maybeSingle();
 
-      const [{ data: r }, { data: c }, { count }] = await Promise.all([
-        supabase.from("rehearsals").select("*").eq("choir_id", choirId).order("date", { ascending: true }).limit(1),
-        supabase.from("concerts").select("*").eq("choir_id", choirId).order("date", { ascending: true }).limit(1),
-        supabase.from("choir_members").select("user_id", { count: "exact" }).eq("choir_id", choirId)
-      ]);
+      if (!me?.choir_id || cancelled) {
+        if (!cancelled) {
+          setMembers([]);
+          setLoadingBirthdays(false);
+        }
+        return;
+      }
 
-      setNextRehearsal(r?.[0] ?? mockRehearsal);
-      setNextConcert(c?.[0] ?? mockConcert);
-      setMemberCount(count || mockMemberCount);
+      const { data } = await supabase
+        .from("users")
+        .select("id, nombre, username, email, fecha_nacimiento")
+        .eq("choir_id", me.choir_id);
 
-      const { data: ann } = await supabase
-        .from("announcements").select("*").eq("choir_id", choirId).order("created_at", { ascending: false }).limit(5);
-
-      setAnnouncements(ann || mockAnnouncements);
-      setEvents([
-        { type: "rehearsal", ...mockRehearsal },
-        { type: "concert", ...mockConcert },
-      ]);
-    }
+      if (!cancelled) {
+        setMembers(data || []);
+        setLoadingBirthdays(false);
+      }
+    };
 
     load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
-  */
+
+  const upcomingBirthdays = useMemo(() => {
+    const now = new Date();
+    return members
+      .filter((member) => member.fecha_nacimiento)
+      .map((member) => {
+        const next = nextBirthdayOccurrence(member.fecha_nacimiento, now);
+        if (!next) return null;
+        const days = daysUntil(next, now);
+        return {
+          id: member.id,
+          name: displayName(member),
+          next,
+          days,
+          isToday: days === 0,
+        };
+      })
+      .filter(Boolean)
+      .filter((b) => b.days <= 60)
+      .sort((a, b) => a.days - b.days)
+      .slice(0, 8);
+  }, [members]);
+
+  const memberCount = members.length;
+
+  const formatWhen = (item) => {
+    const withTime = item.hasTime !== false && Boolean(item.date);
+    const opts = {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
+    };
+    return new Date(item.date).toLocaleString("es-ES", opts);
+  };
+
+  const formatBirthday = (date) =>
+    date.toLocaleDateString("es-ES", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    });
 
   const timeDifference = (date) => {
     const diff = new Date(date) - new Date();
     const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
-    return days > 0 ? `En ${days} día${days > 1 ? "s" : ""}` : "Hoy";
+    if (days < 0) return "Pasado";
+    if (days === 0) return "Hoy";
+    return `En ${days} día${days > 1 ? "s" : ""}`;
   };
 
   return (
@@ -100,99 +149,223 @@ export default function Inicio() {
         <h2 className="text-3xl font-bold">Bienvenido a Coraxalia</h2>
       </div>
 
-      {/* 🔹 Summary cards */}
       <div className="grid gap-4 md:grid-cols-3 mb-6">
-        <div className="p-4 border rounded-lg bg-gray-50">
+        <div className="p-4 border rounded-lg bg-primary-50 border-primary-100">
           <div className="flex justify-between items-center mb-2">
-            <span className="font-medium text-sm">Próximo Ensayo</span>
-            <CalendarDays className="h-5 w-5 text-gray-500" />
+            <span className="font-medium text-sm text-primary-900">
+              Próximo ensayo
+            </span>
+            <CalendarDays className="h-5 w-5 text-primary-600" />
           </div>
-          <div className="text-2xl font-bold">
-            {new Date(nextRehearsal.date).toLocaleTimeString("es-ES", {
-              weekday: "long",
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
+          <div className="text-lg font-bold text-primary-950">
+            {soonRehearsal.title}
           </div>
-          <p className="text-xs text-gray-600">{nextRehearsal.location}</p>
+          <p className="text-sm text-primary-900 mt-1">
+            {formatWhen(soonRehearsal)}
+          </p>
+          <p className="text-xs text-primary-800 mt-1 flex items-center gap-1">
+            <MapPin className="h-3.5 w-3.5" />
+            {soonRehearsal.location}
+          </p>
+        </div>
+
+        <div className="p-4 border rounded-lg bg-amber-50 border-amber-100">
+          <div className="flex justify-between items-center mb-2">
+            <span className="font-medium text-sm text-amber-900">
+              Próximo evento
+            </span>
+            <Music className="h-5 w-5 text-amber-700" />
+          </div>
+          <div className="text-lg font-bold text-amber-950">
+            {soonEvent.title}
+          </div>
+          <p className="text-sm text-amber-900 mt-1">
+            {formatWhen(soonEvent)}
+          </p>
+          <p className="text-xs text-amber-800 mt-1 flex items-center gap-1">
+            <MapPin className="h-3.5 w-3.5" />
+            {soonEvent.venue}
+            {soonEvent.address ? ` · ${soonEvent.address}` : ""}
+          </p>
         </div>
 
         <div className="p-4 border rounded-lg bg-gray-50">
           <div className="flex justify-between items-center mb-2">
-            <span className="font-medium text-sm">Próximo Concierto</span>
-            <Music className="h-5 w-5 text-gray-500" />
-          </div>
-          <div className="text-2xl font-bold">
-            {new Date(nextConcert.date).toLocaleDateString("es-ES")}
-          </div>
-          <p className="text-xs text-gray-600">{nextConcert.location}</p>
-        </div>
-
-        <div className="p-4 border rounded-lg bg-gray-50">
-          <div className="flex justify-between items-center mb-2">
-            <span className="font-medium text-sm">Miembros Activos</span>
+            <span className="font-medium text-sm">Miembros activos</span>
             <UsersIcon className="h-5 w-5 text-gray-500" />
           </div>
           <div className="text-2xl font-bold">{memberCount}</div>
-          <p className="text-xs text-gray-600">
-            Distribución por cuerda (aprox.)
-          </p>
+          <p className="text-xs text-gray-600">Temporada de Navidad</p>
         </div>
       </div>
 
-      {/* 🔹 Announcements and Events */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7 mb-6">
-        <div className="col-span-4">
-          <div className="p-4 border rounded-lg bg-gray-50">
-            <h3 className="text-lg font-medium mb-2">Anuncios Recientes</h3>
-            <div className="space-y-4">
-              {announcements.map((a) => (
-                <div key={a.id} className="border-b pb-3">
-                  <h4 className="font-medium">{a.title}</h4>
-                  <p className="text-sm text-gray-600 mt-1">{a.content}</p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {new Date(a.created_at).toLocaleDateString("es-ES")}
+      <div className="mb-6 p-4 border rounded-lg bg-rose-50 border-rose-100">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Cake className="h-5 w-5 text-rose-600" />
+            <h3 className="text-lg font-semibold text-rose-950">
+              Cumpleaños
+            </h3>
+          </div>
+          <span className="text-xs text-rose-700">Próximos 60 días</span>
+        </div>
+
+        {loadingBirthdays ? (
+          <p className="text-sm text-rose-800">Cargando cumpleaños…</p>
+        ) : upcomingBirthdays.length === 0 ? (
+          <p className="text-sm text-rose-800">
+            No hay cumpleaños próximos. Asegura que los miembros tengan fecha de
+            nacimiento en su perfil.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {upcomingBirthdays.map((b) => (
+              <div
+                key={b.id}
+                className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 ${
+                  b.isToday
+                    ? "border-rose-300 bg-white shadow-sm"
+                    : "border-rose-100 bg-white/70"
+                }`}
+              >
+                <div>
+                  <p className="text-sm font-medium text-rose-950">
+                    {b.isToday ? "🎉 " : ""}
+                    {b.name}
+                  </p>
+                  <p className="text-xs text-rose-800">
+                    {formatBirthday(b.next)}
                   </p>
                 </div>
-              ))}
-            </div>
+                <span
+                  className={`text-xs font-semibold whitespace-nowrap ${
+                    b.isToday ? "text-rose-700" : "text-rose-600"
+                  }`}
+                >
+                  {b.isToday
+                    ? "Hoy"
+                    : `En ${b.days} día${b.days > 1 ? "s" : ""}`}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2 mb-6">
+        {/* Rehearsals */}
+        <div className="p-4 border rounded-lg bg-white border-primary-100">
+          <div className="flex items-center gap-2 mb-4">
+            <span className="inline-flex h-2.5 w-2.5 rounded-full bg-primary-500" />
+            <h3 className="text-lg font-semibold text-primary-950">Ensayos</h3>
+          </div>
+          <div className="space-y-4">
+            {rehearsals.map((reh) => (
+              <div
+                key={reh.id}
+                className="rounded-lg border border-primary-100 bg-primary-50/60 p-3"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-primary-700">
+                      Ensayo
+                    </p>
+                    <h4 className="font-medium text-primary-950">{reh.title}</h4>
+                    <p className="text-sm text-primary-900 mt-1">
+                      {formatWhen(reh)}
+                    </p>
+                    <p className="text-xs text-primary-800 mt-1">
+                      Lugar: {reh.location}
+                    </p>
+                    {reh.notes && (
+                      <p className="text-xs text-primary-700 mt-1">{reh.notes}</p>
+                    )}
+                  </div>
+                  <span className="text-xs text-primary-600 whitespace-nowrap">
+                    {timeDifference(reh.date)}
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 
-        <div className="col-span-3">
-          <div className="p-4 border rounded-lg bg-gray-50">
-            <h3 className="text-lg font-medium mb-2">Próximos Eventos</h3>
-            <div className="space-y-3">
-              {events.map((evt, i) => (
-                <div key={i} className="flex items-center">
-                  <div
-                    className={`w-2 h-2 rounded-full ${
-                      evt.type === "rehearsal"
-                        ? "bg-blue-500"
-                        : "bg-green-500"
-                    } mr-2`}
-                  />
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">
-                      {evt.type === "rehearsal" ? "Ensayo Regular" : "Concierto"}
-                    </p>
-                    <p className="text-xs text-gray-600">
-                      {evt.type === "rehearsal"
-                        ? `${new Date(evt.date).toLocaleTimeString("es-ES", {
-                            weekday: "long",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}`
-                        : `${new Date(evt.date).toLocaleDateString("es-ES")}`}
-                    </p>
-                  </div>
-                  <div className="text-xs text-gray-500">
-                    {timeDifference(evt.date)}
-                  </div>
-                </div>
-              ))}
-            </div>
+        {/* Events */}
+        <div className="p-4 border rounded-lg bg-white border-amber-100">
+          <div className="flex items-center gap-2 mb-4">
+            <span className="inline-flex h-2.5 w-2.5 rounded-full bg-amber-500" />
+            <h3 className="text-lg font-semibold text-amber-950">Eventos</h3>
           </div>
+          <div className="space-y-4">
+            {events.map((evt) => (
+              <div
+                key={evt.id}
+                className="rounded-lg border border-amber-100 bg-amber-50/60 p-3"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
+                      Evento
+                    </p>
+                    <h4 className="font-medium text-amber-950">{evt.title}</h4>
+                    <p className="text-sm text-amber-900 mt-1">
+                      {formatWhen(evt)}
+                    </p>
+                    <p className="text-xs text-amber-800 mt-1">
+                      {evt.venue}
+                      {evt.address ? ` · ${evt.address}` : ""}
+                    </p>
+                    {evt.description && (
+                      <p className="text-xs text-amber-700 mt-1">
+                        {evt.description}
+                      </p>
+                    )}
+                    {evt.repertoire?.length > 0 && (
+                      <ul className="mt-2 space-y-1 text-xs text-amber-900">
+                        {evt.repertoire.map((piece) => (
+                          <li key={piece} className="flex items-center gap-1">
+                            <span className="text-amber-700">•</span>
+                            <ScoreLink title={piece} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <span className="text-xs text-amber-700 whitespace-nowrap">
+                    {timeDifference(evt.date)}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="p-4 border rounded-lg bg-gray-50">
+        <h3 className="text-lg font-medium mb-3">Agenda próxima</h3>
+        <div className="space-y-3">
+          {upcoming.map((item) => (
+            <div key={item.id} className="flex items-center">
+              <div
+                className={`w-2 h-2 rounded-full mr-2 ${
+                  item.type === "rehearsal" ? "bg-primary-500" : "bg-amber-500"
+                }`}
+              />
+              <div className="flex-1">
+                <p className="text-sm font-medium">
+                  {item.type === "rehearsal" ? "Ensayo" : "Evento"} · {item.title}
+                </p>
+                <p className="text-xs text-gray-600">
+                  {formatWhen(item)}
+                  {" · "}
+                  {item.type === "rehearsal" ? item.location : item.venue}
+                </p>
+              </div>
+              <div className="text-xs text-gray-500">
+                {timeDifference(item.date)}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>

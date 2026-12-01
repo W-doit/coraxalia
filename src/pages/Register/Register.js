@@ -1,60 +1,103 @@
-import React, { useState } from "react";
-import { Link, useNavigate } from 'react-router-dom';
-import Swal from 'sweetalert2';
-import { supabase } from '../../supabase/client';
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Eye, EyeOff } from "lucide-react";
+import Swal from "sweetalert2";
+import { supabase } from "../../supabase/client";
 import { useTranslation } from "react-i18next";
-
+import {
+  applyChoirIntent,
+  getChoirIntent,
+  setChoirIntent,
+} from "../../utils/choirIntent";
 function Register() {
   const { t } = useTranslation();
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const intent = getChoirIntent();
+  const choirName = searchParams.get("choir") || intent?.choirName || "";
+  const role = searchParams.get("role") || intent?.role || "";
+
+  useEffect(() => {
+    if (choirName && role) {
+      setChoirIntent({ choirName, role, createOwn: false });
+    }
+  }, [choirName, role]);
 
   const handleRegister = async (e) => {
     e.preventDefault();
+    setLoading(true);
 
     const { data, error: signUpError } = await supabase.auth.signUp({
-    email,
-    password,
-  });
-
-  if (signUpError) {
-    Swal.fire({
-      icon: 'error',
-      title: t("register.errorRegistration"),
-      text: signUpError.message,
+      email,
+      password,
+      options: {
+        data: { username },
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+      },
     });
-    return;
-  }
 
-  // 🔥 ALWAYS show email confirmation alert
-  Swal.fire({
-    icon: "success",
-    title: t("register.successTitle"),
-    html: `
-      <p>${t("register.successText")}</p>
-      <p class="mt-2 text-sm text-gray-600">${t("register.confirmEmailText")}</p>
-    `,
-    confirmButtonText: t("register.goToLogin"),
+    if (signUpError) {
+      setLoading(false);
+      Swal.fire({
+        icon: "error",
+        title: t("register.errorRegistration"),
+        text: signUpError.message,
+      });
+      return;
+    }
+
+    const user = data?.user;
+    const hasSession = Boolean(data?.session);
+
+    // If email confirmation is off and we already have a session, create the profile now.
+    if (user && hasSession) {
+      await supabase.from("users").insert([
+        { id: user.id, username, email, role: null, choir_id: null },
+      ]);
+      const applied = await applyChoirIntent(supabase, user.id);
+      setLoading(false);
+
+      if (applied?.route) {
+        navigate(applied.route);
+        return;
+      }
+    }
+
+    setLoading(false);
+
+    await Swal.fire({
+      icon: "info",
+      title: t("register.confirmEmailTitle"),
+      html: `
+        <p>${t("register.confirmEmailText")}</p>
+        <p class="mt-3 text-sm text-gray-600">${t("register.confirmEmailHint")}</p>
+      `,
+      confirmButtonText: t("register.goToLogin"),
+      allowOutsideClick: false,
       customClass: {
-      confirmButton: 'my-swal-btn', // your blue style
-    },
-  }).then(() => {
-    navigate('/login');
-  });
+        confirmButton: "my-swal-btn",
+      },
+    });
 
-  // ⚠️ Try to fetch session (may be null if email confirmation is required)
-  const { data: sessionData } = await supabase.auth.getSession();
-  const user = sessionData?.session?.user;
+    const loginQuery =
+      choirName && role
+        ? `?choir=${encodeURIComponent(choirName)}&role=${role}`
+        : "";
 
-  if (!user) return; // No session before email confirmation
-
-  // Insert into DB ONLY if session exists
-  await supabase.from('users').insert([
-    { id: user.id, username, email, role: null, choir_id: null }
-  ]);
-};
+    navigate(`/login${loginQuery}`, {
+      state: {
+        emailConfirmationPending: true,
+        email,
+      },
+      replace: true,
+    });
+  };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-r from-red-400 to-orange-400">
@@ -62,9 +105,22 @@ function Register() {
         <h2 className="text-3xl font-bold text-center text-red-600 mb-6">
           {t("register.title")}
         </h2>
+
+        {choirName && role && (
+          <div className="mb-4 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800">
+            <p>
+              {role === "admin" ? t("choirs.admin") : t("choirs.member")}
+              {" · "}
+              <span className="font-semibold">{choirName}</span>
+            </p>
+          </div>
+        )}
+
         <form onSubmit={handleRegister}>
           <div className="mb-4">
-            <label className="block text-gray-700 mb-2">{t("register.usernameLabel")}</label>
+            <label className="block text-gray-700 mb-2">
+              {t("register.usernameLabel")}
+            </label>
             <input
               type="text"
               value={username}
@@ -75,7 +131,9 @@ function Register() {
             />
           </div>
           <div className="mb-4">
-            <label className="block text-gray-700 mb-2">{t("register.emailLabel")}</label>
+            <label className="block text-gray-700 mb-2">
+              {t("register.emailLabel")}
+            </label>
             <input
               type="email"
               value={email}
@@ -86,24 +144,51 @@ function Register() {
             />
           </div>
           <div className="mb-4">
-            <label className="block text-gray-700 mb-2">{t("register.passwordLabel")}</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t("register.passwordPlaceholder")}
-              required
-              className="w-full px-4 py-2 border rounded-xl"
-            />
+            <label className="block text-gray-700 mb-2">
+              {t("register.passwordLabel")}
+            </label>
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={t("register.passwordPlaceholder")}
+                required
+                className="w-full px-4 py-2 pr-11 border rounded-xl"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 hover:text-gray-700"
+                aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              >
+                {showPassword ? (
+                  <EyeOff className="h-5 w-5" />
+                ) : (
+                  <Eye className="h-5 w-5" />
+                )}
+              </button>
+            </div>
           </div>
 
-          <button className="w-full bg-red-500 hover:bg-orange-500 text-white py-2 rounded-xl">
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-red-500 hover:bg-orange-500 text-white py-2 rounded-xl disabled:opacity-60"
+          >
             {t("register.button")}
           </button>
 
           <p className="text-sm text-center mt-4 text-gray-600">
-            {t("register.alreadyAccount")}{' '}
-            <Link to="/login" className="text-orange-600 hover:underline">
+            {t("register.alreadyAccount")}{" "}
+            <Link
+              to={
+                choirName && role
+                  ? `/login?choir=${encodeURIComponent(choirName)}&role=${role}`
+                  : "/login"
+              }
+              className="text-orange-600 hover:underline"
+            >
               {t("register.loginLink")}
             </Link>
           </p>

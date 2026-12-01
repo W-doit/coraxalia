@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import Swal from 'sweetalert2'
+import { CreditCard } from 'lucide-react'
 
 const payments = [
   { id: 1, concept: "Cuota Mensual", amount: 20, date: "2023-11-01", status: "Pagado" },
@@ -10,40 +11,58 @@ const payments = [
   { id: 6, concept: "Cuota Mensual", amount: 20, date: "2023-06-01", status: "Pagado" },
 ]
 
-export default function Pagos() {
+export default function Pagos({ comingSoon = false }) {
   const [activeTab, setActiveTab] = useState('history')
 
-const handleChangeCard = () => {
-  Swal.fire({
-    title: 'Selecciona un método de pago',
-    showDenyButton: true,
-    showCancelButton: true,
-    confirmButtonText: 'SumUp',
-    denyButtonText: 'PayPal',
-    cancelButtonText: 'Cancelar',
-    customClass: {
-      confirmButton: 'my-swal-btn', // your blue style
-      denyButton: 'my-swal-btn my-swal-btn-yellow', // add a yellow variant
-      cancelButton: 'my-swal-btn my-swal-btn-gray', // gray variant
-    },
-    buttonsStyling: false // Important: disables default SweetAlert styling
-  }).then((result) => {
-    if (result.isConfirmed) {
-      Swal.fire({
-        icon: 'success',
-        title: 'SumUp conectado',
-        confirmButtonColor: '#3085d6'
-      })
-    } else if (result.isDenied) {
-      Swal.fire({
-        icon: 'success',
-        title: 'PayPal conectado',
-        confirmButtonColor: '#f59e0b'
-      })
-    }
-  })
-}
+  if (comingSoon) {
+    return (
+      <div className="flex-1 space-y-4 p-2 md:p-8 pt-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-3xl font-bold">Pagos</h2>
+        </div>
+        <div className="flex min-h-[50vh] flex-col items-center justify-center rounded-2xl border border-dashed border-gray-300 bg-gray-50 px-6 py-16 text-center">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-white shadow-sm">
+            <CreditCard className="h-7 w-7 text-gray-500" />
+          </div>
+          <h3 className="text-2xl font-semibold text-gray-900">Próximamente</h3>
+          <p className="mt-2 max-w-md text-sm text-gray-600">
+            La sección de pagos estará disponible pronto.
+          </p>
+        </div>
+      </div>
+    )
+  }
 
+  const handleChangeCard = () => {
+    Swal.fire({
+      title: 'Selecciona un método de pago',
+      showDenyButton: true,
+      showCancelButton: true,
+      confirmButtonText: 'SumUp',
+      denyButtonText: 'PayPal',
+      cancelButtonText: 'Cancelar',
+      customClass: {
+        confirmButton: 'my-swal-btn',
+        denyButton: 'my-swal-btn my-swal-btn-yellow',
+        cancelButton: 'my-swal-btn my-swal-btn-gray',
+      },
+      buttonsStyling: false
+    }).then((result) => {
+      if (result.isConfirmed) {
+        Swal.fire({
+          icon: 'success',
+          title: 'SumUp conectado',
+          confirmButtonColor: '#3085d6'
+        })
+      } else if (result.isDenied) {
+        Swal.fire({
+          icon: 'success',
+          title: 'PayPal conectado',
+          confirmButtonColor: '#f59e0b'
+        })
+      }
+    })
+  }
 
   return (
     <div className="flex-1 space-y-4 p-2 md:p-8 pt-4">
@@ -51,7 +70,6 @@ const handleChangeCard = () => {
         <h2 className="text-3xl font-bold">Pagos</h2>
       </div>
 
-      {/* Tabs */}
       <div className="space-y-4">
         <div className="flex space-x-2 border-b">
           <button
@@ -76,7 +94,6 @@ const handleChangeCard = () => {
           </button>
         </div>
 
-        {/* Tab: Historial de Pagos */}
         {activeTab === 'history' && (
           <div className="bg-white border rounded-lg shadow p-2">
             <h3 className="text-xl font-semibold mb-1">Historial de Pagos</h3>
@@ -116,7 +133,6 @@ const handleChangeCard = () => {
           </div>
         )}
 
-        {/* Tab: Método de Pago */}
         {activeTab === 'method' && (
           <div className="bg-white border rounded-lg shadow p-6 space-y-6">
             <div>
