@@ -3,6 +3,12 @@
   publish = "build"
 
 [[redirects]]
+  from = "/drive-score"
+  to = "https://drive.usercontent.google.com/download"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

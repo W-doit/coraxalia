@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../../../supabase/client";
+import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 import { Pencil, Save, PlusCircle } from "lucide-react";
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 
@@ -37,6 +38,8 @@ export default function ChoirInfo({ choirId: propChoirId }) {
   const [loading, setLoading] = useState(true);
   const [choirId, setChoirId] = useState(propChoirId || null);
   const [saving, setSaving] = useState(false);
+  const isEditingRef = useRef(false);
+  isEditingRef.current = isEditing;
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newChoirData, setNewChoirData] = useState({
@@ -55,12 +58,11 @@ export default function ChoirInfo({ choirId: propChoirId }) {
     const fetchData = async () => {
       setLoading(true);
       const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
+        data: { session },
+      } = await supabase.auth.getSession();
+      const user = session?.user;
 
-      if (userError || !user) {
-        console.error("Error getting user:", userError);
+      if (!user) {
         setLoading(false);
         return;
       }
@@ -122,6 +124,11 @@ export default function ChoirInfo({ choirId: propChoirId }) {
     };
 
     fetchData();
+    const onRefresh = () => {
+      if (!isEditingRef.current) fetchData();
+    };
+    window.addEventListener(DATA_REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(DATA_REFRESH_EVENT, onRefresh);
   }, [propChoirId]);
 
   const handleSave = async () => {
@@ -180,12 +187,12 @@ export default function ChoirInfo({ choirId: propChoirId }) {
   };
 
   if (loading) {
-    return <p className="p-8 text-center">Cargando información...</p>;
+    return <p className="pt-8 pr-8 pb-8 text-center">Cargando información...</p>;
   }
 
   if (!choirId) {
     return (
-      <p className="p-8 text-center text-gray-600">
+      <p className="pt-8 pr-8 pb-8 text-center text-gray-600">
         No estás asignado a ningún coro. Contacta con el administrador.
       </p>
     );
@@ -193,7 +200,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
 
   if (!choirInfo && userRole === "admin") {
     return (
-      <div className="p-6 text-center">
+      <div className="pt-6 pr-6 pb-6 text-center">
         <p className="mb-4 text-gray-700 text-sm sm:text-base">
           Aún no hay ficha de información del coro. Créala para poder editar
           sobre nosotros, normas y equipo.
@@ -260,7 +267,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
 
   if (!choirInfo && userRole !== "admin") {
     return (
-      <p className="p-6 text-center text-gray-600 text-sm sm:text-base">
+      <p className="pt-6 pr-6 pb-6 text-center text-gray-600 text-sm sm:text-base">
         No hay información disponible del coro aún.
       </p>
     );
@@ -269,7 +276,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
   const canEdit = userRole === "admin";
 
   return (
-    <div className="min-h-screen bg-white text-gray-800 p-3 sm:p-4 md:p-8">
+    <div className="min-h-screen bg-white text-gray-800 pt-3 pr-3 pb-3 sm:pt-4 sm:pr-4 sm:pb-4 md:pt-8 md:pr-8 md:pb-8">
       <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h2 className="text-2xl sm:text-3xl font-bold text-center sm:text-left w-full sm:w-auto">
           Información del Coro

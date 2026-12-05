@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "../../../../supabase/client";
+import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 import { assignRosterSeat, getSeatLabel } from "../../../../utils/rosterSeats";
 
 export default function Profile() {
@@ -8,6 +9,8 @@ export default function Profile() {
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const editingRef = useRef(false);
+  editingRef.current = editing;
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -30,6 +33,11 @@ export default function Profile() {
     };
 
     loadProfile();
+    const onRefresh = () => {
+      if (!editingRef.current) loadProfile();
+    };
+    window.addEventListener(DATA_REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(DATA_REFRESH_EVENT, onRefresh);
   }, []);
 
   const handleChange = (e) => {
@@ -115,7 +123,7 @@ export default function Profile() {
   }
 
   return (
-    <div className="p-6 max-w-5xl mx-auto text-gray-800">
+    <div className="pt-6 pr-6 pb-6 max-w-5xl mx-auto text-gray-800">
       <h2 className="text-3xl font-bold mb-6">Mi Perfil</h2>
 
       <div className="grid md:grid-cols-3 gap-8">

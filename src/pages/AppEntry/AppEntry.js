@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../supabase/client";
+import { fetchChoirBrand } from "../../utils/choirBrand";
+import { syncAppData } from "../../utils/syncAppData";
+import { applyChoirManifest } from "../../utils/pwa";
 
 /**
  * PWA entry point: opens the choir dashboard, never the Notae landing page.
@@ -20,6 +23,17 @@ export default function AppEntry() {
       if (!session?.user) {
         if (!cancelled) navigate("/login?from=pwa", { replace: true });
         return;
+      }
+
+      syncAppData(supabase);
+      const brand = await fetchChoirBrand(supabase, session.user.id);
+      if (brand) {
+        await applyChoirManifest({
+          name: brand.name,
+          logoUrl: brand.logoUrl,
+          themeColor: brand.themeColor || "#f97316",
+        });
+        if (!cancelled) setMessage(`Abriendo ${brand.name}...`);
       }
 
       const { data: profile, error } = await supabase

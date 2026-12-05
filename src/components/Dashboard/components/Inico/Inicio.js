@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Cake, CalendarDays, MapPin, Music, Users as UsersIcon } from "lucide-react";
 import {
-  events,
   nextEvent,
   nextRehearsal,
-  rehearsals,
+  upcomingEvents,
   upcomingItems,
+  upcomingRehearsals,
 } from "../../../../data/coraxaliaSchedule";
 import { supabase } from "../../../../supabase/client";
+import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 import ScoreLink from "../ScoreLink";
 
 function startOfDay(date) {
@@ -46,6 +47,8 @@ export default function Inicio() {
   const soonRehearsal = useMemo(() => nextRehearsal(), []);
   const soonEvent = useMemo(() => nextEvent(), []);
   const upcoming = useMemo(() => upcomingItems(), []);
+  const visibleRehearsals = useMemo(() => upcomingRehearsals(), []);
+  const visibleEvents = useMemo(() => upcomingEvents(), []);
   const [members, setMembers] = useState([]);
   const [loadingBirthdays, setLoadingBirthdays] = useState(true);
 
@@ -55,8 +58,9 @@ export default function Inicio() {
     const load = async () => {
       setLoadingBirthdays(true);
       const {
-        data: { user },
-      } = await supabase.auth.getUser();
+        data: { session },
+      } = await supabase.auth.getSession();
+      const user = session?.user;
       if (!user || cancelled) {
         if (!cancelled) setLoadingBirthdays(false);
         return;
@@ -88,8 +92,11 @@ export default function Inicio() {
     };
 
     load();
+    const onRefresh = () => load();
+    window.addEventListener(DATA_REFRESH_EVENT, onRefresh);
     return () => {
       cancelled = true;
+      window.removeEventListener(DATA_REFRESH_EVENT, onRefresh);
     };
   }, []);
 
@@ -144,7 +151,7 @@ export default function Inicio() {
   };
 
   return (
-    <div className="flex-1 p-4 md:p-8 pt-6 bg-white text-gray-800">
+    <div className="flex-1 pt-6 pr-4 pb-4 md:pr-8 md:pb-8 bg-white text-gray-800">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-3xl font-bold">Bienvenido a Coraxalia</h2>
       </div>
@@ -157,16 +164,22 @@ export default function Inicio() {
             </span>
             <CalendarDays className="h-5 w-5 text-primary-600" />
           </div>
-          <div className="text-lg font-bold text-primary-950">
-            {soonRehearsal.title}
-          </div>
-          <p className="text-sm text-primary-900 mt-1">
-            {formatWhen(soonRehearsal)}
-          </p>
-          <p className="text-xs text-primary-800 mt-1 flex items-center gap-1">
-            <MapPin className="h-3.5 w-3.5" />
-            {soonRehearsal.location}
-          </p>
+          {soonRehearsal ? (
+            <>
+              <div className="text-lg font-bold text-primary-950">
+                {soonRehearsal.title}
+              </div>
+              <p className="text-sm text-primary-900 mt-1">
+                {formatWhen(soonRehearsal)}
+              </p>
+              <p className="text-xs text-primary-800 mt-1 flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5" />
+                {soonRehearsal.location}
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-primary-900">No hay ensayos próximos.</p>
+          )}
         </div>
 
         <div className="p-4 border rounded-lg bg-amber-50 border-amber-100">
@@ -176,17 +189,23 @@ export default function Inicio() {
             </span>
             <Music className="h-5 w-5 text-amber-700" />
           </div>
-          <div className="text-lg font-bold text-amber-950">
-            {soonEvent.title}
-          </div>
-          <p className="text-sm text-amber-900 mt-1">
-            {formatWhen(soonEvent)}
-          </p>
-          <p className="text-xs text-amber-800 mt-1 flex items-center gap-1">
-            <MapPin className="h-3.5 w-3.5" />
-            {soonEvent.venue}
-            {soonEvent.address ? ` · ${soonEvent.address}` : ""}
-          </p>
+          {soonEvent ? (
+            <>
+              <div className="text-lg font-bold text-amber-950">
+                {soonEvent.title}
+              </div>
+              <p className="text-sm text-amber-900 mt-1">
+                {formatWhen(soonEvent)}
+              </p>
+              <p className="text-xs text-amber-800 mt-1 flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5" />
+                {soonEvent.venue}
+                {soonEvent.address ? ` · ${soonEvent.address}` : ""}
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-amber-900">No hay eventos próximos.</p>
+          )}
         </div>
 
         <div className="p-4 border rounded-lg bg-gray-50">
@@ -260,7 +279,10 @@ export default function Inicio() {
             <h3 className="text-lg font-semibold text-primary-950">Ensayos</h3>
           </div>
           <div className="space-y-4">
-            {rehearsals.map((reh) => (
+            {visibleRehearsals.length === 0 && (
+              <p className="text-sm text-primary-800">No hay ensayos próximos.</p>
+            )}
+            {visibleRehearsals.map((reh) => (
               <div
                 key={reh.id}
                 className="rounded-lg border border-primary-100 bg-primary-50/60 p-3"
@@ -297,7 +319,10 @@ export default function Inicio() {
             <h3 className="text-lg font-semibold text-amber-950">Eventos</h3>
           </div>
           <div className="space-y-4">
-            {events.map((evt) => (
+            {visibleEvents.length === 0 && (
+              <p className="text-sm text-amber-800">No hay eventos próximos.</p>
+            )}
+            {visibleEvents.map((evt) => (
               <div
                 key={evt.id}
                 className="rounded-lg border border-amber-100 bg-amber-50/60 p-3"
@@ -344,6 +369,9 @@ export default function Inicio() {
       <div className="p-4 border rounded-lg bg-gray-50">
         <h3 className="text-lg font-medium mb-3">Agenda próxima</h3>
         <div className="space-y-3">
+          {upcoming.length === 0 && (
+            <p className="text-sm text-gray-600">No hay nada próximo.</p>
+          )}
           {upcoming.map((item) => (
             <div key={item.id} className="flex items-center">
               <div

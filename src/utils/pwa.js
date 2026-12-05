@@ -79,44 +79,109 @@ export function registerServiceWorker() {
   else window.addEventListener("load", register);
 }
 
-/**
- * Keep the real /manifest.json (required for Chrome install).
- * Blob manifests break beforeinstallprompt on Android.
- * Only refresh theme / title branding here.
- */
-export function applyChoirManifest({ name = "Coraxalia", themeColor = "#f97316" } = {}) {
-  if (typeof window === "undefined" || typeof document === "undefined") return;
+const PUBLIC = process.env.PUBLIC_URL || "";
+export const CHOIR_ICON_CACHE = "choir-icons-v1";
 
-  let link = document.querySelector('link[rel="manifest"]');
+function setHeadLink(rel, href) {
+  let link = document.querySelector(`link[rel="${rel}"]`);
+  if (!href) {
+    if (link) link.remove();
+    return;
+  }
   if (!link) {
     link = document.createElement("link");
-    link.rel = "manifest";
+    link.rel = rel;
     document.head.appendChild(link);
   }
-  // Always point at the static installable manifest (undo any old blob: href)
-  if (link.dataset.blobUrl) {
-    URL.revokeObjectURL(link.dataset.blobUrl);
-    delete link.dataset.blobUrl;
-  }
-  link.href = `${process.env.PUBLIC_URL || ""}/manifest.json`;
+  link.href = href;
+}
 
-  let theme = document.querySelector('meta[name="theme-color"]');
-  if (!theme) {
-    theme = document.createElement("meta");
-    theme.name = "theme-color";
-    document.head.appendChild(theme);
+function setMeta(name, content) {
+  let meta = document.querySelector(`meta[name="${name}"]`);
+  if (!meta) {
+    meta = document.createElement("meta");
+    meta.name = name;
+    document.head.appendChild(meta);
   }
-  theme.content = themeColor;
+  meta.content = content;
+}
 
-  let appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
-  if (!appleTitle) {
-    appleTitle = document.createElement("meta");
-    appleTitle.name = "apple-mobile-web-app-title";
-    document.head.appendChild(appleTitle);
+/** Public site (Notae landing, login, register): tab shows the Notae mark. */
+export function applyNotaeBranding() {
+  if (typeof document === "undefined") return;
+  document.title = "Notae";
+  setHeadLink("icon", `${PUBLIC}/notae-icon.png`);
+  setHeadLink("apple-touch-icon", `${PUBLIC}/notae-icon.png`);
+  setMeta("apple-mobile-web-app-title", "Notae");
+  setMeta("theme-color", "#111111");
+  // The installable manifest belongs to the choir app, not the public site.
+  setHeadLink("manifest", null);
+}
+
+async function cacheChoirIcons(logoUrl, name, themeColor) {
+  if (!("caches" in window)) return;
+  const cache = await caches.open(CHOIR_ICON_CACHE);
+  await cache.put(
+    `${PUBLIC}/choir-brand.json`,
+    new Response(JSON.stringify({ name, themeColor: themeColor || "" }), {
+      headers: { "Content-Type": "application/json" },
+    })
+  );
+  if (!logoUrl) return;
+
+  const res = await fetch(logoUrl, { mode: "cors", credentials: "omit" });
+  if (!res.ok) return;
+  const bitmap = await createImageBitmap(await res.blob());
+
+  for (const size of [192, 512]) {
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, size, size);
+    const scale = Math.max(size / bitmap.width, size / bitmap.height);
+    const w = bitmap.width * scale;
+    const h = bitmap.height * scale;
+    ctx.drawImage(bitmap, (size - w) / 2, (size - h) / 2, w, h);
+    const png = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!png) continue;
+    await cache.put(
+      `${PUBLIC}/choir-icon-${size}.png`,
+      new Response(png, { headers: { "Content-Type": "image/png" } })
+    );
   }
-  appleTitle.content = name;
+}
+
+/**
+ * Choir app tab + install icon.
+ * The manifest stays a real /manifest.json (blob manifests break install on Android).
+ * Icons are prepared in Cache Storage first, then the manifest link is attached
+ * so Chrome picks up the choir picture rather than a placeholder.
+ */
+export async function applyChoirManifest({
+  name = "Coraxalia",
+  themeColor = "#f97316",
+  logoUrl = "",
+} = {}) {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
 
   document.title = name;
+  setMeta("theme-color", themeColor);
+  setMeta("apple-mobile-web-app-title", name);
+
+  const tabIcon = logoUrl || `${PUBLIC}/notae-icon.png`;
+  setHeadLink("icon", tabIcon);
+  setHeadLink("apple-touch-icon", tabIcon);
+
+  try {
+    await cacheChoirIcons(logoUrl, name, themeColor);
+  } catch (err) {
+    console.warn("Could not prepare choir icon:", err);
+  }
+
+  const version = encodeURIComponent(logoUrl || name);
+  setHeadLink("manifest", `${PUBLIC}/manifest.json?v=${version}`);
 }
 
 export function isStandaloneDisplay() {

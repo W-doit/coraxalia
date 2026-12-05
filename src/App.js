@@ -1,11 +1,26 @@
+import { useEffect } from "react";
 import { Login, Register, Home, JoinChoir, ChooseChoir, CreateChoir, AppEntry, AuthCallback } from "./pages";
 import AdminDashboard from "./components/Dashboard/AdminDashboard";
 import MemberDashboard from "./components/Dashboard/MemberDashboard";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
+import { applyNotaeBranding } from "./utils/pwa";
+
+function SiteBranding() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const isChoirApp =
+      pathname.startsWith("/dashboard") || pathname === "/app";
+    if (!isChoirApp) applyNotaeBranding();
+  }, [pathname]);
+
+  return null;
+}
 
 function App() {
   return (
     <Router>
+      <SiteBranding />
       <Routes>
         {/* Public / Notae landing */}
         <Route path="/" element={<Home />} />

@@ -28,7 +28,7 @@ export default function Miembros() {
   )
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="pt-6 pr-6 pb-6 space-y-6">
       <div>
         <h2 className="text-3xl font-bold mb-4">Miembros del Coro</h2>
         <input

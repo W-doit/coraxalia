@@ -32,8 +32,9 @@ function writeLocal(key, value) {
 
 export async function getChoirIdForCurrentUser() {
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user;
   if (!user) {
     return { userId: null, choirId: null, isAdmin: false };
   }
