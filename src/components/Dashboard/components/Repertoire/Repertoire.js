@@ -1,4 +1,5 @@
 import {
+  Download,
   ExternalLink,
   FolderOpen,
   PlusCircle,
@@ -8,9 +9,17 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  extractDriveFileId,
+  findScore,
   getCategoryFolderUrl,
   getDrivePreviewUrl,
 } from "../../../../data/scores";
+import { openLocalScore, saveLocalScore } from "../../../../utils/localScores";
+import {
+  DATA_REFRESH_EVENT,
+  SCORES_REFRESH_EVENT,
+} from "../../../../utils/offlineData";
+import { listedProgrammes } from "../../../../data/coraxaliaSchedule";
 import {
   addNote,
   addPiece,
@@ -24,8 +33,26 @@ import {
 
 const CATEGORIES = ["Navidad", "Sacro", "No Sacro"];
 
+function titleKey(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function programmeOptionLabel(item) {
+  const when = new Date(item.date).toLocaleDateString("es", {
+    day: "numeric",
+    month: "short",
+  });
+  const kind = item.kind === "rehearsal" ? "Ensayo" : "Concierto";
+  return `${kind} · ${item.title} (${when})`;
+}
+
 export default function Repertorio({ isAdmin = false }) {
   const [activeTab, setActiveTab] = useState("Navidad");
+  const [viewMode, setViewMode] = useState("az");
   const [pieces, setPieces] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [notes, setNotes] = useState([]);
@@ -34,6 +61,9 @@ export default function Repertorio({ isAdmin = false }) {
   const [userId, setUserId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState(null);
+  const [savingScore, setSavingScore] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [newPiece, setNewPiece] = useState({
     category: "Navidad",
     title: "",
@@ -41,14 +71,43 @@ export default function Repertorio({ isAdmin = false }) {
     drive_file_url: "",
   });
 
+  const programmes = useMemo(() => listedProgrammes(), []);
+  const programme = programmes.find((item) => item.id === viewMode) || null;
+
+  const orderedPieces = useMemo(() => {
+    if (!programme) return pieces;
+    return programme.repertoire
+      .map((label, index) => {
+        const score = findScore(label);
+        const key = titleKey(score?.title || label);
+        const found = pieces.find((piece) => titleKey(piece.title) === key);
+        const menuLabel = `${index + 1}. ${label}`;
+        if (found) return { ...found, menuLabel };
+        if (!score?.scoreUrl) return null;
+        return {
+          id: `catalog-${key.replace(/\s+/g, "-")}`,
+          title: score.title,
+          menuLabel,
+          composer: score.composer || "",
+          category: score.category,
+          drive_file_url: score.scoreUrl,
+        };
+      })
+      .filter(Boolean);
+  }, [pieces, programme]);
+
   const selected = useMemo(
-    () => pieces.find((p) => p.id === selectedId) || null,
-    [pieces, selectedId]
+    () => orderedPieces.find((p) => p.id === selectedId) || null,
+    [orderedPieces, selectedId]
   );
 
-  const previewUrl = selected
+  const drivePreviewUrl = selected
     ? getDrivePreviewUrl(selected.drive_file_url)
     : null;
+  const scoreFileId = selected
+    ? extractDriveFileId(selected.drive_file_url)
+    : null;
+  const previewUrl = localPreviewUrl || drivePreviewUrl;
 
   const folderUrl = getCategoryFolderUrl(activeTab);
 
@@ -83,12 +142,76 @@ export default function Repertorio({ isAdmin = false }) {
   }, []);
 
   useEffect(() => {
-    loadPieces(activeTab);
-  }, [activeTab, loadPieces]);
+    if (viewMode === "az") loadPieces(activeTab);
+    else loadPieces(null);
+  }, [activeTab, viewMode, loadPieces]);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      if (viewMode === "az") loadPieces(activeTab);
+      else loadPieces(null);
+    };
+    window.addEventListener(DATA_REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(DATA_REFRESH_EVENT, onRefresh);
+  }, [activeTab, viewMode, loadPieces]);
+
+  useEffect(() => {
+    if (!programme) return;
+    if (!orderedPieces.some((piece) => piece.id === selectedId)) {
+      setSelectedId(orderedPieces[0]?.id || "");
+    }
+  }, [programme, orderedPieces, selectedId]);
 
   useEffect(() => {
     loadNotes(selectedId);
   }, [selectedId, loadNotes]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl = null;
+    setLocalPreviewUrl(null);
+    setSaveError("");
+
+    if (!scoreFileId) return undefined;
+
+    const showLocal = () => {
+      openLocalScore(scoreFileId).then((url) => {
+        if (cancelled) {
+          if (url) URL.revokeObjectURL(url);
+          return;
+        }
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = url;
+        setLocalPreviewUrl(url);
+      });
+    };
+
+    showLocal();
+    window.addEventListener(SCORES_REFRESH_EVENT, showLocal);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(SCORES_REFRESH_EVENT, showLocal);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [scoreFileId]);
+
+  const handleSaveScore = async () => {
+    if (!scoreFileId || savingScore) return;
+    setSavingScore(true);
+    setSaveError("");
+    try {
+      const url = await saveLocalScore(scoreFileId);
+      setLocalPreviewUrl((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return url;
+      });
+    } catch (error) {
+      setSaveError(error?.message || "No se pudo guardar la partitura.");
+    } finally {
+      setSavingScore(false);
+    }
+  };
 
   const handleAddPiece = async () => {
     if (!newPiece.title.trim() || !newPiece.drive_file_url.trim()) {
@@ -151,8 +274,8 @@ export default function Repertorio({ isAdmin = false }) {
   };
 
   return (
-    <div className="flex-1 space-y-4 p-3 sm:p-4 md:p-6 pt-4">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+    <div className="flex-1 space-y-4 pt-4 pb-3 sm:pb-4 md:pb-6">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pr-3 sm:pr-4 md:pr-6">
         <div>
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Repertorio
@@ -177,8 +300,28 @@ export default function Repertorio({ isAdmin = false }) {
         )}
       </div>
 
+      <div className="pr-3 sm:pr-4 md:pr-6">
+        <label className="text-sm font-medium text-gray-700" htmlFor="score-view">
+          Ver partituras
+        </label>
+        <select
+          id="score-view"
+          value={viewMode}
+          onChange={(e) => setViewMode(e.target.value)}
+          className="mt-1 w-full border rounded-lg px-3 py-2 bg-white text-sm"
+        >
+          <option value="az">A–Z</option>
+          {programmes.map((item) => (
+            <option key={item.id} value={item.id}>
+              {programmeOptionLabel(item)}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Category tabs */}
-      <div className="flex flex-wrap gap-2">
+      {viewMode === "az" && (
+      <div className="flex flex-wrap gap-2 pr-3 sm:pr-4 md:pr-6">
         {CATEGORIES.map((cat) => (
           <button
             key={cat}
@@ -192,38 +335,41 @@ export default function Repertorio({ isAdmin = false }) {
           </button>
         ))}
       </div>
+      )}
 
+      {viewMode === "az" && (
       <a
         href={folderUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-2 text-sm text-accent-ink hover:underline"
+        className="inline-flex items-center gap-2 pr-3 sm:pr-4 md:pr-6 text-sm text-accent-ink hover:underline"
       >
         <FolderOpen className="h-4 w-4" />
         Abrir carpeta Drive · {activeTab} (audios y materiales)
         <ExternalLink className="h-3.5 w-3.5 opacity-70" />
       </a>
+      )}
 
       {/* Song select */}
-      <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+      <div className="flex flex-col sm:flex-row gap-2 sm:items-center pr-3 sm:pr-4 md:pr-6">
         <label className="text-sm font-medium text-gray-700 shrink-0">
           Partitura
         </label>
         <select
           value={selectedId}
           onChange={(e) => setSelectedId(e.target.value)}
-          disabled={loading || pieces.length === 0}
+          disabled={loading || orderedPieces.length === 0}
           className="w-full border rounded-lg px-3 py-2 bg-white text-sm"
         >
-          {pieces.length === 0 ? (
+          {orderedPieces.length === 0 ? (
             <option value="">
-              {loading ? "Cargando…" : "No hay piezas en esta categoría"}
+              {loading ? "Cargando…" : "No hay piezas en esta lista"}
             </option>
           ) : (
-            pieces.map((p) => (
+            orderedPieces.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.title}
-                {p.composer ? ` — ${p.composer}` : ""}
+                {p.menuLabel || p.title}
+                {!p.menuLabel && p.composer ? ` — ${p.composer}` : ""}
               </option>
             ))
           )}
@@ -239,6 +385,21 @@ export default function Repertorio({ isAdmin = false }) {
             Abrir en Drive
           </a>
         )}
+        {scoreFileId && (
+          <button
+            type="button"
+            onClick={handleSaveScore}
+            disabled={savingScore || Boolean(localPreviewUrl)}
+            className="inline-flex items-center gap-1 text-sm whitespace-nowrap px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-70"
+          >
+            <Download className="h-4 w-4" />
+            {savingScore
+              ? "Guardando…"
+              : localPreviewUrl
+                ? "En el dispositivo"
+                : "Guardar en el dispositivo"}
+          </button>
+        )}
         {isAdmin && selected && (
           <button
             type="button"
@@ -251,8 +412,17 @@ export default function Repertorio({ isAdmin = false }) {
         )}
       </div>
 
-      {/* PDF embed */}
-      <div className="rounded-xl border border-gray-200 bg-white overflow-hidden shadow-sm">
+      {saveError && (
+        <p className="px-3 text-sm text-rose-700">{saveError}</p>
+      )}
+
+      {/* PDF embed: saved copy on this device, otherwise the Drive preview */}
+      <div className="border-y border-gray-200 bg-white overflow-hidden">
+        {localPreviewUrl && (
+          <p className="px-3 py-1 text-xs text-gray-500 bg-gray-50 border-b border-gray-200">
+            Copia guardada en este dispositivo. El enlace de Drive se mantiene.
+          </p>
+        )}
         {previewUrl ? (
           <iframe
             title={selected?.title || "Partitura"}
@@ -276,7 +446,7 @@ export default function Repertorio({ isAdmin = false }) {
       </div>
 
       {/* Annotations under embed */}
-      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+      <div className="mx-3 sm:mx-4 md:mx-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-2">
           <MessageSquare className="h-5 w-5 text-gray-600" />
           <h3 className="font-semibold text-gray-900">Anotaciones del coro</h3>

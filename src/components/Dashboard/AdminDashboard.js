@@ -28,6 +28,10 @@ import SettingsComponent from "./components/Settings/SettingsComponent";
 import InstallAppButton from "./components/InstallAppButton";
 import { applyBrandTheme, DEFAULT_BRAND, readStoredBrand } from "../../utils/brandTheme";
 import { applyChoirManifest } from "../../utils/pwa";
+import { fetchChoirBrand } from "../../utils/choirBrand";
+import { DATA_REFRESH_EVENT } from "../../utils/offlineData";
+import { syncAppData } from "../../utils/syncAppData";
+import ConnectionStatus from "./components/ConnectionStatus";
 
 export default function AdminDashboard() {
   const { t } = useTranslation();
@@ -37,11 +41,19 @@ export default function AdminDashboard() {
   const [user, setUser] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [themeColor, setThemeColor] = useState(readStoredBrand());
+  const [choirName, setChoirName] = useState("Coraxalia");
+  const [choirLogo, setChoirLogo] = useState("");
+  const [brandReady, setBrandReady] = useState(false);
 
   useEffect(() => {
+    if (!brandReady) return;
     applyBrandTheme(themeColor || DEFAULT_BRAND);
-    applyChoirManifest({ name: "Coraxalia", themeColor: themeColor || DEFAULT_BRAND });
-  }, [themeColor]);
+    applyChoirManifest({
+      name: choirName,
+      themeColor: themeColor || DEFAULT_BRAND,
+      logoUrl: choirLogo,
+    });
+  }, [brandReady, themeColor, choirName, choirLogo]);
 
   const navItems = [
     { title: t("adminDashboard.nav.home"), icon: <Home size={18} />, key: "home" },
@@ -59,8 +71,8 @@ export default function AdminDashboard() {
    ---------------------------- */
   useEffect(() => {
    const load = async () => {
-  const { data: auth } = await supabase.auth.getUser();
-  const loggedUser = auth?.user;
+  const { data: auth } = await supabase.auth.getSession();
+  const loggedUser = auth?.session?.user;
 
   if (!loggedUser) return navigate("/login");
 
@@ -101,16 +113,31 @@ export default function AdminDashboard() {
 
   setThemeColor(finalColor);
   localStorage.setItem("theme_color", finalColor);
+
+  const brand = await fetchChoirBrand(supabase, loggedUser.id);
+  if (brand) {
+    setChoirName(brand.name || "Coraxalia");
+    setChoirLogo(brand.logoUrl || "");
+  }
+  setBrandReady(true);
 };
 
     load();
+    syncAppData(supabase);
 
-    const refresh = () => load();
+    const refresh = () => {
+      load();
+      syncAppData(supabase);
+    };
     window.addEventListener("config-updated", refresh);
+    window.addEventListener("choir-logo-updated", refresh);
     window.addEventListener("profile-updated", refresh);
+    window.addEventListener(DATA_REFRESH_EVENT, refresh);
     return () => {
       window.removeEventListener("config-updated", refresh);
+      window.removeEventListener("choir-logo-updated", refresh);
       window.removeEventListener("profile-updated", refresh);
+      window.removeEventListener(DATA_REFRESH_EVENT, refresh);
     };
   }, [navigate]);
 
@@ -202,13 +229,20 @@ export default function AdminDashboard() {
         </button>
 
         <div
-          className={`font-bold border-b border-white/20 shrink-0 ${
+          className={`font-bold border-b border-white/20 shrink-0 flex items-center gap-3 ${
             sidebarWide
               ? "text-2xl px-6 py-4"
-              : "text-lg px-2 py-4 text-center"
+              : "text-lg px-2 py-4 justify-center"
           }`}
         >
-          {sidebarWide ? t("adminDashboard.title") : "C"}
+          {choirLogo ? (
+            <img
+              src={choirLogo}
+              alt=""
+              className="h-9 w-9 rounded-full object-cover bg-white shrink-0"
+            />
+          ) : null}
+          {sidebarWide && <span className="truncate">{choirName}</span>}
         </div>
 
         {user && (
@@ -267,8 +301,9 @@ export default function AdminDashboard() {
             sidebarWide ? "px-4" : "px-2"
           }`}
         >
+          <ConnectionStatus collapsed={!sidebarWide} />
           <InstallAppButton
-            choirName="Coraxalia"
+            choirName={choirName}
             collapsed={!sidebarWide}
           />
           <button
@@ -286,7 +321,7 @@ export default function AdminDashboard() {
 
       {/* Main content */}
       <div
-        className={`flex-1 overflow-auto bg-gray-50 p-4 md:p-6 min-w-0 transition-all duration-300 ${
+        className={`flex-1 overflow-auto bg-gray-50 min-w-0 transition-all duration-300 ${
           sidebarWide ? "ml-64" : "ml-16"
         }`}
       >

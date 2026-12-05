@@ -10,13 +10,17 @@ import {
 } from "lucide-react";
 import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
-import { events as scheduleEvents } from "../../../../data/coraxaliaSchedule";
+import {
+  events as scheduleEvents,
+  isCurrentOrUpcoming,
+} from "../../../../data/coraxaliaSchedule";
 import {
   CORAXALIA_ROSTER,
   buildAttendanceSeating,
 } from "../../../../data/coraxaliaMembers";
 import ScoreLink from "../ScoreLink";
 import ChoirSemicircle from "../ChoirSemicircle";
+import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 
 const scheduleAsConcerts = () =>
   scheduleEvents.map((evt) => ({
@@ -76,7 +80,6 @@ export default function Conciertos() {
   /** concertId -> { userId: boolean } */
   const [rsvpByConcert, setRsvpByConcert] = useState({});
   const [choirMembers, setChoirMembers] = useState([]);
-  const [activeTab, setActiveTab] = useState("upcoming");
   const [isAdmin, setIsAdmin] = useState(false);
   const [showAttendeesFor, setShowAttendeesFor] = useState(null);
   const [userChoirId, setUserChoirId] = useState(null);
@@ -124,14 +127,23 @@ export default function Conciertos() {
 
       const { data: existing } = await supabase
         .from("concerts")
-        .select("id, title, date")
+        .select("id, title, date, repertoire")
         .eq("choir_id", choirId);
 
       for (const evt of scheduleEvents) {
-        const already = (existing || []).some((c) =>
+        const already = (existing || []).find((c) =>
           sameConcertTitleDate(c, evt)
         );
-        if (already) continue;
+        const nextRep = JSON.stringify(evt.repertoire || []);
+        if (already) {
+          if ((evt.repertoire || []).length && (already.repertoire || "[]") !== nextRep) {
+            await supabase
+              .from("concerts")
+              .update({ repertoire: nextRep })
+              .eq("id", already.id);
+          }
+          continue;
+        }
 
         // Admin can always insert; members need the new concerts insert policy
         await supabase.from("concerts").insert([
@@ -326,6 +338,17 @@ export default function Conciertos() {
   }, [fetchUserData]);
 
   useEffect(() => {
+    const onRefresh = () => {
+      fetchUserData();
+      if (!userChoirId) return;
+      fetchChoirMembers();
+      fetchConcerts();
+    };
+    window.addEventListener(DATA_REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(DATA_REFRESH_EVENT, onRefresh);
+  }, [fetchUserData, fetchChoirMembers, fetchConcerts, userChoirId]);
+
+  useEffect(() => {
     if (!userChoirId) return;
     (async () => {
       await fetchChoirMembers();
@@ -489,7 +512,7 @@ export default function Conciertos() {
   };
 
   return (
-    <div className="flex-1 space-y-6 p-4 md:p-8 pt-6">
+    <div className="flex-1 space-y-6 pt-6 pr-4 pb-4 md:pr-8 md:pb-8">
       <div className="flex items-center justify-between">
         <h2 className="text-3xl font-bold">Conciertos</h2>
         {isAdmin && (
@@ -560,34 +583,10 @@ export default function Conciertos() {
         </form>
       )}
 
-      <div className="flex border-b">
-        <button
-          type="button"
-          onClick={() => setActiveTab("upcoming")}
-          className={`py-2 px-4 ${
-            activeTab === "upcoming"
-              ? "border-b-2 border-primary-500 text-primary-700"
-              : ""
-          }`}
-        >
-          Próximos
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("past")}
-          className={`py-2 px-4 ${
-            activeTab === "past"
-              ? "border-b-2 border-primary-500 text-primary-700"
-              : ""
-          }`}
-        >
-          Pasados
-        </button>
-      </div>
-
-      {activeTab === "upcoming" &&
-        concerts
-          .filter((c) => !c.is_cancelled)
+      {concerts
+          .filter(
+            (c) => !c.is_cancelled && isCurrentOrUpcoming(c.date)
+          )
           .map((concert) => {
             const eventRsvp = rsvpByConcert[concert.id] || {};
             const { members: seatingMembers, attendanceByUserId: seatAttendance } =
@@ -791,12 +790,6 @@ export default function Conciertos() {
               </div>
             );
           })}
-
-      {activeTab === "past" && (
-        <p className="text-sm text-gray-500">
-          No hay conciertos pasados en esta vista.
-        </p>
-      )}
     </div>
   );
 }

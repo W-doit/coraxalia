@@ -1,3 +1,4 @@
+import "./utils/offlineData";
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
@@ -10,7 +11,9 @@ import { SessionContextProvider } from '@supabase/auth-helpers-react';
 import { captureInstallPromptEarly, registerServiceWorker } from './utils/pwa';
 
 const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
-const supabasePublishableKey = process.env.REACT_APP_SUPABASE_PUBLISHABLE_KEY;
+const supabasePublishableKey =
+  process.env.REACT_APP_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.REACT_APP_SUPABASE_ANON_KEY;
 
 const supabase = createClient(supabaseUrl, supabasePublishableKey);
 

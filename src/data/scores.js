@@ -73,6 +73,13 @@ function driveFileUrl(fileId) {
  */
 export const scoresCatalog = [
   {
+    title: "Adeste fideles",
+    aliases: ["adeste fideles", "adestes fideles", "o come all ye faithful"],
+    composer: "",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("1GqsFEakJeJkCwrukhMlXtU-4lWvrEQbr"),
+  },
+  {
     title: "Campanas de la Mezquita",
     aliases: ["las campanas de la mezquita", "campanas de la mezquita"],
     composer: "",
@@ -109,7 +116,7 @@ export const scoresCatalog = [
   },
   {
     title: "Gloria",
-    aliases: ["gloria", "gloria de sonja poorman", "gloria sonja poorman"],
+    aliases: ["gloria", "bis: gloria", "bis gloria", "gloria de sonja poorman", "gloria sonja poorman"],
     composer: "Sonja Poorman",
     category: "Navidad",
     scoreUrl: driveFileUrl("17T6A6sx3JSWMrER63vc01w98RZfoSRZa"),
@@ -129,11 +136,29 @@ export const scoresCatalog = [
     scoreUrl: driveFileUrl("1PApCIuT9eD08eMa5iuXONLldxNiTEmlX"),
   },
   {
+    title: "Les mesages des anges",
+    aliases: [
+      "les mesages des anges",
+      "les messages des anges",
+      "le message des anges",
+    ],
+    composer: "François-Auguste Gevaert",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("1rubUqCHkSbacR4ZAS5BMLl24DJGDEhBA"),
+  },
+  {
     title: "La Nieve",
     aliases: ["la nieve"],
     composer: "",
     category: "Navidad",
     scoreUrl: driveFileUrl("11IsOIjG0n8OVIPRlqXedHwk6YmjwzIYe"),
+  },
+  {
+    title: "Noche de paz",
+    aliases: ["noche de paz", "silent night"],
+    composer: "",
+    category: "Navidad",
+    scoreUrl: driveFileUrl("1Q-mij6LSffPN-0Zhxv6H2RstKKr0-uHD"),
   },
   {
     title: "No la devemos dormir",

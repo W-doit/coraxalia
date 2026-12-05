@@ -24,6 +24,10 @@ import Repertoire from "./components/Repertoire/Repertoire";
 import InstallAppButton from "./components/InstallAppButton";
 import { applyBrandTheme, DEFAULT_BRAND, readStoredBrand } from "../../utils/brandTheme";
 import { applyChoirManifest } from "../../utils/pwa";
+import { fetchChoirBrand } from "../../utils/choirBrand";
+import { DATA_REFRESH_EVENT } from "../../utils/offlineData";
+import { syncAppData } from "../../utils/syncAppData";
+import ConnectionStatus from "./components/ConnectionStatus";
 
 function MemberDashboard({ user: initialUser }) {
   const { t } = useTranslation();
@@ -32,12 +36,20 @@ function MemberDashboard({ user: initialUser }) {
   const [activeSection, setActiveSection] = useState("inicio");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [themeColor] = useState(readStoredBrand());
+  const [choirName, setChoirName] = useState("Coraxalia");
+  const [choirLogo, setChoirLogo] = useState("");
+  const [brandReady, setBrandReady] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (!brandReady) return;
     applyBrandTheme(themeColor || DEFAULT_BRAND);
-    applyChoirManifest({ name: "Coraxalia", themeColor: themeColor || DEFAULT_BRAND });
-  }, [themeColor]);
+    applyChoirManifest({
+      name: choirName,
+      themeColor: themeColor || DEFAULT_BRAND,
+      logoUrl: choirLogo,
+    });
+  }, [brandReady, themeColor, choirName, choirLogo]);
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -59,16 +71,35 @@ function MemberDashboard({ user: initialUser }) {
 
       if (error) {
         console.error("Failed to load user metadata:", error.message);
+        setLoading(false);
         return;
       }
 
       setUser(data);
+
+      const brand = await fetchChoirBrand(supabase, currentUser.id);
+      if (brand) {
+        setChoirName(brand.name || "Coraxalia");
+        setChoirLogo(brand.logoUrl || "");
+      }
+      setBrandReady(true);
       setLoading(false);
     };
 
     fetchUser();
-    window.addEventListener("profile-updated", fetchUser);
-    return () => window.removeEventListener("profile-updated", fetchUser);
+    syncAppData(supabase);
+    const refresh = () => {
+      fetchUser();
+      syncAppData(supabase);
+    };
+    window.addEventListener("profile-updated", refresh);
+    window.addEventListener("choir-logo-updated", refresh);
+    window.addEventListener(DATA_REFRESH_EVENT, refresh);
+    return () => {
+      window.removeEventListener("profile-updated", refresh);
+      window.removeEventListener("choir-logo-updated", refresh);
+      window.removeEventListener(DATA_REFRESH_EVENT, refresh);
+    };
   }, [navigate]);
 
   const handleSignOut = async () => {
@@ -145,15 +176,18 @@ function MemberDashboard({ user: initialUser }) {
 
         {/* Logo */}
         <div
-          className={`flex items-center h-16 font-bold text-xl border-b border-white/20 ${
-            sidebarWide ? "px-6" : "px-4 justify-center"
+          className={`flex items-center h-16 gap-3 font-bold text-xl border-b border-white/20 ${
+            sidebarWide ? "px-6" : "px-2 justify-center"
           }`}
         >
-          {sidebarWide ? (
-            <span>{t("memberDashboard.brand")}</span>
-          ) : (
-            <span className="text-lg">C</span>
-          )}
+          {choirLogo ? (
+            <img
+              src={choirLogo}
+              alt=""
+              className="h-9 w-9 rounded-full object-cover bg-white shrink-0"
+            />
+          ) : null}
+          {sidebarWide && <span className="truncate">{choirName}</span>}
         </div>
 
         {/* Navigation */}
@@ -191,7 +225,8 @@ function MemberDashboard({ user: initialUser }) {
             sidebarWide ? "p-4" : "p-2"
           }`}
         >
-          <InstallAppButton choirName="Coraxalia" collapsed={!sidebarWide} />
+          <ConnectionStatus collapsed={!sidebarWide} />
+          <InstallAppButton choirName={choirName} collapsed={!sidebarWide} />
           <div
             className={`flex items-center gap-3 ${
               sidebarWide ? "" : "justify-center"
@@ -233,7 +268,7 @@ function MemberDashboard({ user: initialUser }) {
 
       {/* Content Area */}
       <main
-        className={`flex-1 p-4 md:p-6 overflow-auto bg-white text-gray-800 min-w-0 transition-all duration-300 ${
+        className={`flex-1 overflow-auto bg-white text-gray-800 min-w-0 transition-all duration-300 ${
           sidebarWide ? "ml-64" : "ml-16"
         }`}
       >

@@ -16,7 +16,7 @@ export default function Pagos({ comingSoon = false }) {
 
   if (comingSoon) {
     return (
-      <div className="flex-1 space-y-4 p-2 md:p-8 pt-4">
+      <div className="flex-1 space-y-4 pt-4 pr-2 pb-2 md:pr-8 md:pb-8">
         <div className="flex items-center justify-between">
           <h2 className="text-3xl font-bold">Pagos</h2>
         </div>
@@ -65,7 +65,7 @@ export default function Pagos({ comingSoon = false }) {
   }
 
   return (
-    <div className="flex-1 space-y-4 p-2 md:p-8 pt-4">
+    <div className="flex-1 space-y-4 pt-4 pr-2 pb-2 md:pr-8 md:pb-8">
       <div className="flex items-center justify-between">
         <h2 className="text-3xl font-bold">Pagos</h2>
       </div>

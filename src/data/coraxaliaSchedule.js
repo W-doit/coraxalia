@@ -45,7 +45,21 @@ export const events = [
     venue: "Mercadillo de Algarrobo",
     address: "Algarrobo",
     description: "Sábado 5 · 17:00 h",
-    repertoire: [],
+    repertoire: [
+      "No la devemos dormir",
+      "Dadme albricias",
+      "Dindirindin",
+      "Villancico mejicano",
+      "Adeste fideles",
+      "Noche de paz",
+      "Christmas Lullaby",
+      "White Christmas",
+      "Tu scendi dalle stelle",
+      "Les mesages des anges",
+      "El romance del ciego",
+      "Campanas de la mezquita",
+      "Bis: Gloria",
+    ],
   },
   {
     id: "evt-2026-12-10",
@@ -77,16 +91,50 @@ export const events = [
   },
 ];
 
-export function upcomingItems(now = new Date()) {
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
+export function startOfToday(now = new Date()) {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  return start;
+}
 
-  const reh = rehearsals
-    .filter((r) => new Date(r.date) >= startOfToday)
-    .map((r) => ({ ...r, type: "rehearsal" }));
-  const evt = events
-    .filter((e) => new Date(e.date) >= startOfToday)
-    .map((e) => ({ ...e, type: "event" }));
+/** True for today and later. Earlier calendar days are past. */
+export function isCurrentOrUpcoming(date, now = new Date()) {
+  if (!date) return false;
+  return new Date(date) >= startOfToday(now);
+}
+
+export function upcomingRehearsals(now = new Date()) {
+  return rehearsals.filter((item) => isCurrentOrUpcoming(item.date, now));
+}
+
+export function upcomingEvents(now = new Date()) {
+  return events.filter((item) => isCurrentOrUpcoming(item.date, now));
+}
+
+/** Concerts and rehearsals that already have a programmed piece list. */
+export function listedProgrammes(now = new Date()) {
+  return [
+    ...rehearsals.map((item) => ({ ...item, kind: "rehearsal" })),
+    ...events.map((item) => ({ ...item, kind: "event" })),
+  ]
+    .filter(
+      (item) =>
+        Array.isArray(item.repertoire) &&
+        item.repertoire.length > 0 &&
+        isCurrentOrUpcoming(item.date, now)
+    )
+    .sort((a, b) => new Date(a.date) - new Date(b.date));
+}
+
+export function upcomingItems(now = new Date()) {
+  const reh = upcomingRehearsals(now).map((item) => ({
+    ...item,
+    type: "rehearsal",
+  }));
+  const evt = upcomingEvents(now).map((item) => ({
+    ...item,
+    type: "event",
+  }));
 
   return [...reh, ...evt].sort(
     (a, b) => new Date(a.date) - new Date(b.date)
@@ -94,15 +142,9 @@ export function upcomingItems(now = new Date()) {
 }
 
 export function nextRehearsal(now = new Date()) {
-  return (
-    upcomingItems(now).find((i) => i.type === "rehearsal") ||
-    rehearsals[rehearsals.length - 1]
-  );
+  return upcomingItems(now).find((item) => item.type === "rehearsal") || null;
 }
 
 export function nextEvent(now = new Date()) {
-  return (
-    upcomingItems(now).find((i) => i.type === "event") ||
-    events[events.length - 1]
-  );
+  return upcomingItems(now).find((item) => item.type === "event") || null;
 }

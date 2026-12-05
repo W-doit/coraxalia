@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../../../supabase/client";
 import { applyBrandTheme } from "../../../../utils/brandTheme";
+import { persistChoirLogo } from "../../../../utils/choirBrand";
+import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 
 const THEME_COLORS = [
   { name: "Naranja", value: "#f97316" },
@@ -59,6 +61,8 @@ export default function Configuration({ user, setThemeColor }) {
     };
 
     loadConfiguration();
+    window.addEventListener(DATA_REFRESH_EVENT, loadConfiguration);
+    return () => window.removeEventListener(DATA_REFRESH_EVENT, loadConfiguration);
   }, [user?.id, setThemeColor]);
 
   // 🔹 Handle live color change (before saving)
@@ -88,6 +92,10 @@ export default function Configuration({ user, setThemeColor }) {
 
       const { data: publicUrl } = supabase.storage.from("logos").getPublicUrl(filePath);
       setLogoUrl(publicUrl.publicUrl);
+      if (user?.id) {
+        await persistChoirLogo(supabase, user.id, publicUrl.publicUrl);
+        window.dispatchEvent(new Event("choir-logo-updated"));
+      }
       setMessage("✅ Logo uploaded successfully!");
     } catch (error) {
       console.error(error);
@@ -123,6 +131,9 @@ export default function Configuration({ user, setThemeColor }) {
       );
 
     if (error) throw error;
+
+    if (logoUrl) await persistChoirLogo(supabase, user.id, logoUrl);
+    window.dispatchEvent(new Event("choir-logo-updated"));
 
     setMessage("✅ Configuration saved successfully!");
     localStorage.setItem("theme_color", selectedColor);
