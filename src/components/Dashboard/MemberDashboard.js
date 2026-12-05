@@ -153,10 +153,10 @@ function MemberDashboard({ user: initialUser }) {
   const sidebarWide = !sidebarCollapsed;
 
   return (
-    <div className="flex h-screen text-white coraxalia-app">
+    <div className="flex h-screen overflow-hidden text-white coraxalia-app">
       {/* Sidebar */}
       <aside
-        className={`relative fixed inset-y-0 left-0 z-10 flex flex-col transition-all duration-300 ${
+        className={`relative z-10 flex h-full shrink-0 flex-col transition-all duration-300 ${
           sidebarWide ? "w-64" : "w-16"
         }`}
         style={sidebarStyle}
@@ -267,11 +267,7 @@ function MemberDashboard({ user: initialUser }) {
       </aside>
 
       {/* Content Area */}
-      <main
-        className={`flex-1 overflow-auto bg-white text-gray-800 min-w-0 transition-all duration-300 ${
-          sidebarWide ? "ml-64" : "ml-16"
-        }`}
-      >
+      <main className="min-w-0 flex-1 overflow-auto bg-white text-gray-800">
         <SectionContent />
       </main>
     </div>

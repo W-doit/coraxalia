@@ -25,11 +25,11 @@ async function readCachedScore(fileId) {
   return new Blob([buffer], { type: "application/pdf" });
 }
 
-/** Blob URL for a score already saved on this device, or null. */
-export async function openLocalScore(fileId) {
+/** Bytes of a score already saved on this device, or null. */
+export async function readLocalScore(fileId) {
   const blob = await readCachedScore(fileId);
   if (!blob) return null;
-  return URL.createObjectURL(blob);
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 async function downloadScoreBlob(fileId) {
@@ -81,8 +81,7 @@ async function downloadScoreBlob(fileId) {
  * The Drive link itself is left untouched.
  */
 export async function saveLocalScore(fileId) {
-  const blob = await downloadScoreBlob(fileId);
-  return URL.createObjectURL(blob);
+  await downloadScoreBlob(fileId);
 }
 
 /** Replace saved scores with the latest Drive file while online. */

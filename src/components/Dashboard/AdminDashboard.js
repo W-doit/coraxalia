@@ -207,10 +207,10 @@ export default function AdminDashboard() {
   const sidebarWide = !sidebarCollapsed;
 
   return (
-    <div className="h-screen flex coraxalia-app">
+    <div className="flex h-screen overflow-hidden coraxalia-app">
       {/* Sidebar */}
       <div
-        className={`text-white flex flex-col fixed h-full z-10 transition-all duration-300 ${
+        className={`text-white flex flex-col relative h-full shrink-0 z-10 transition-all duration-300 ${
           sidebarWide ? "w-64" : "w-16"
         }`}
         style={sidebarStyle}
@@ -320,11 +320,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Main content */}
-      <div
-        className={`flex-1 overflow-auto bg-gray-50 min-w-0 transition-all duration-300 ${
-          sidebarWide ? "ml-64" : "ml-16"
-        }`}
-      >
+      <div className="flex-1 overflow-auto bg-gray-50 min-w-0">
         {renderActiveComponent()}
       </div>
     </div>
