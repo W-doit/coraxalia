@@ -267,7 +267,7 @@ function MemberDashboard({ user: initialUser }) {
       </aside>
 
       {/* Content Area */}
-      <main className="min-w-0 flex-1 overflow-auto bg-white text-gray-800">
+      <main className="min-w-0 flex-1 overflow-auto bg-white pl-3 text-gray-800">
         <SectionContent />
       </main>
     </div>

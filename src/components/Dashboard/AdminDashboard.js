@@ -320,7 +320,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Main content */}
-      <div className="flex-1 overflow-auto bg-gray-50 min-w-0">
+      <div className="min-w-0 flex-1 overflow-auto bg-gray-50 pl-3">
         {renderActiveComponent()}
       </div>
     </div>
