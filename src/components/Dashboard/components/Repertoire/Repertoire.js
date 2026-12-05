@@ -33,6 +33,17 @@ import {
 } from "../../../../utils/repertoireStore";
 
 const CATEGORIES = ["Navidad", "Sacro", "No Sacro"];
+const VIEWER_KEY = "coraxalia_score_viewer";
+
+function readViewerChoice() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEWER_KEY) || "");
+    if (!saved || typeof saved !== "object") return {};
+    return saved;
+  } catch {
+    return {};
+  }
+}
 
 function titleKey(value) {
   return String(value || "")
@@ -52,10 +63,13 @@ function programmeOptionLabel(item) {
 }
 
 export default function Repertorio({ isAdmin = false }) {
-  const [activeTab, setActiveTab] = useState("Navidad");
-  const [viewMode, setViewMode] = useState("az");
+  const savedViewer = useMemo(() => readViewerChoice(), []);
+  const [activeTab, setActiveTab] = useState(
+    CATEGORIES.includes(savedViewer.activeTab) ? savedViewer.activeTab : "Navidad"
+  );
+  const [viewMode, setViewMode] = useState(savedViewer.viewMode || "az");
   const [pieces, setPieces] = useState([]);
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(savedViewer.selectedId || "");
   const [notes, setNotes] = useState([]);
   const [noteDraft, setNoteDraft] = useState("");
   const [choirId, setChoirId] = useState(null);
@@ -73,6 +87,18 @@ export default function Repertorio({ isAdmin = false }) {
   });
 
   const programmes = useMemo(() => listedProgrammes(), []);
+
+  useEffect(() => {
+    localStorage.setItem(
+      VIEWER_KEY,
+      JSON.stringify({ viewMode, activeTab, selectedId })
+    );
+  }, [viewMode, activeTab, selectedId]);
+
+  useEffect(() => {
+    if (viewMode === "az") return;
+    if (!programmes.some((item) => item.id === viewMode)) setViewMode("az");
+  }, [programmes, viewMode]);
   const programme = programmes.find((item) => item.id === viewMode) || null;
 
   const orderedPieces = useMemo(() => {
@@ -125,11 +151,10 @@ export default function Repertorio({ isAdmin = false }) {
     const { pieces: rows } = await listPieces(nextChoirId, category);
     setPieces(rows);
 
-    const nextId =
-      (preferredId && rows.some((p) => p.id === preferredId) && preferredId) ||
-      rows[0]?.id ||
-      "";
-    setSelectedId(nextId);
+    const kept =
+      preferredId && rows.some((piece) => piece.id === preferredId);
+    if (kept) setSelectedId(preferredId);
+    else if (category || !preferredId) setSelectedId(rows[0]?.id || "");
     setLoading(false);
   }, []);
 
@@ -143,25 +168,29 @@ export default function Repertorio({ isAdmin = false }) {
   }, []);
 
   useEffect(() => {
-    if (viewMode === "az") loadPieces(activeTab);
-    else loadPieces(null);
+    const preferredId = selectedId || readViewerChoice().selectedId || "";
+    if (viewMode === "az") loadPieces(activeTab, preferredId);
+    else loadPieces(null, preferredId);
+    // Restore the open score when the list changes, without reloading on every pick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, viewMode, loadPieces]);
 
   useEffect(() => {
     const onRefresh = () => {
-      if (viewMode === "az") loadPieces(activeTab);
-      else loadPieces(null);
+      const preferredId = selectedId || readViewerChoice().selectedId || "";
+      if (viewMode === "az") loadPieces(activeTab, preferredId);
+      else loadPieces(null, preferredId);
     };
     window.addEventListener(DATA_REFRESH_EVENT, onRefresh);
     return () => window.removeEventListener(DATA_REFRESH_EVENT, onRefresh);
-  }, [activeTab, viewMode, loadPieces]);
+  }, [activeTab, viewMode, loadPieces, selectedId]);
 
   useEffect(() => {
-    if (!programme) return;
+    if (!programme || loading) return;
     if (!orderedPieces.some((piece) => piece.id === selectedId)) {
       setSelectedId(orderedPieces[0]?.id || "");
     }
-  }, [programme, orderedPieces, selectedId]);
+  }, [programme, orderedPieces, selectedId, loading]);
 
   useEffect(() => {
     loadNotes(selectedId);
