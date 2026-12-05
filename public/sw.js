@@ -1,5 +1,5 @@
 /* Coraxalia PWA service worker — Netlify / HTTPS */
-const CACHE = "coraxalia-shell-v3";
+const CACHE = "coraxalia-shell-v4";
 const ICON_CACHE = "choir-icons-v1";
 const SCORE_CACHE = "coraxalia-scores-v1";
 const CHOIR_ICONS = ["/choir-icon-192.png", "/choir-icon-512.png"];

@@ -14,7 +14,8 @@ import {
   getCategoryFolderUrl,
   getDrivePreviewUrl,
 } from "../../../../data/scores";
-import { openLocalScore, saveLocalScore } from "../../../../utils/localScores";
+import { readLocalScore, saveLocalScore } from "../../../../utils/localScores";
+import LocalScoreView from "./LocalScoreView";
 import {
   DATA_REFRESH_EVENT,
   SCORES_REFRESH_EVENT,
@@ -61,7 +62,7 @@ export default function Repertorio({ isAdmin = false }) {
   const [userId, setUserId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [localPreviewUrl, setLocalPreviewUrl] = useState(null);
+  const [hasLocalScore, setHasLocalScore] = useState(false);
   const [savingScore, setSavingScore] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [newPiece, setNewPiece] = useState({
@@ -107,7 +108,7 @@ export default function Repertorio({ isAdmin = false }) {
   const scoreFileId = selected
     ? extractDriveFileId(selected.drive_file_url)
     : null;
-  const previewUrl = localPreviewUrl || drivePreviewUrl;
+  const previewUrl = hasLocalScore ? null : drivePreviewUrl;
 
   const folderUrl = getCategoryFolderUrl(activeTab);
 
@@ -168,21 +169,14 @@ export default function Repertorio({ isAdmin = false }) {
 
   useEffect(() => {
     let cancelled = false;
-    let objectUrl = null;
-    setLocalPreviewUrl(null);
+    setHasLocalScore(false);
     setSaveError("");
 
     if (!scoreFileId) return undefined;
 
     const showLocal = () => {
-      openLocalScore(scoreFileId).then((url) => {
-        if (cancelled) {
-          if (url) URL.revokeObjectURL(url);
-          return;
-        }
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-        objectUrl = url;
-        setLocalPreviewUrl(url);
+      readLocalScore(scoreFileId).then((data) => {
+        if (!cancelled) setHasLocalScore(Boolean(data));
       });
     };
 
@@ -192,7 +186,6 @@ export default function Repertorio({ isAdmin = false }) {
     return () => {
       cancelled = true;
       window.removeEventListener(SCORES_REFRESH_EVENT, showLocal);
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [scoreFileId]);
 
@@ -201,11 +194,8 @@ export default function Repertorio({ isAdmin = false }) {
     setSavingScore(true);
     setSaveError("");
     try {
-      const url = await saveLocalScore(scoreFileId);
-      setLocalPreviewUrl((current) => {
-        if (current) URL.revokeObjectURL(current);
-        return url;
-      });
+      await saveLocalScore(scoreFileId);
+      setHasLocalScore(true);
     } catch (error) {
       setSaveError(error?.message || "No se pudo guardar la partitura.");
     } finally {
@@ -374,28 +364,17 @@ export default function Repertorio({ isAdmin = false }) {
             ))
           )}
         </select>
-        {selected?.drive_file_url && (
-          <a
-            href={selected.drive_file_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-sm whitespace-nowrap btn-accent-soft px-3 py-2 rounded-lg"
-          >
-            <ExternalLink className="h-4 w-4" />
-            Abrir en Drive
-          </a>
-        )}
         {scoreFileId && (
           <button
             type="button"
             onClick={handleSaveScore}
-            disabled={savingScore || Boolean(localPreviewUrl)}
+            disabled={savingScore || hasLocalScore}
             className="inline-flex items-center gap-1 text-sm whitespace-nowrap px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-70"
           >
             <Download className="h-4 w-4" />
             {savingScore
               ? "Guardando…"
-              : localPreviewUrl
+              : hasLocalScore
                 ? "En el dispositivo"
                 : "Guardar en el dispositivo"}
           </button>
@@ -418,12 +397,14 @@ export default function Repertorio({ isAdmin = false }) {
 
       {/* PDF embed: saved copy on this device, otherwise the Drive preview */}
       <div className="border-y border-gray-200 bg-white overflow-hidden">
-        {localPreviewUrl && (
+        {hasLocalScore && (
           <p className="px-3 py-1 text-xs text-gray-500 bg-gray-50 border-b border-gray-200">
             Copia guardada en este dispositivo. El enlace de Drive se mantiene.
           </p>
         )}
-        {previewUrl ? (
+        {hasLocalScore && scoreFileId ? (
+          <LocalScoreView fileId={scoreFileId} />
+        ) : previewUrl ? (
           <iframe
             title={selected?.title || "Partitura"}
             src={previewUrl}
@@ -439,7 +420,7 @@ export default function Repertorio({ isAdmin = false }) {
             </p>
             <p className="text-sm max-w-md">
               Usa un enlace de archivo de Google Drive (compartido con el coro).
-              Si el embed falla, usa “Abrir en Drive”.
+              El visor muestra la copia guardada en el dispositivo, o la de Drive si aún no se ha guardado.
             </p>
           </div>
         )}

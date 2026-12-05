@@ -170,10 +170,6 @@ export async function applyChoirManifest({
   setMeta("theme-color", themeColor);
   setMeta("apple-mobile-web-app-title", name);
 
-  const tabIcon = logoUrl || `${PUBLIC}/notae-icon.png`;
-  setHeadLink("icon", tabIcon);
-  setHeadLink("apple-touch-icon", tabIcon);
-
   try {
     await cacheChoirIcons(logoUrl, name, themeColor);
   } catch (err) {
@@ -181,6 +177,11 @@ export async function applyChoirManifest({
   }
 
   const version = encodeURIComponent(logoUrl || name);
+  const tabIcon = logoUrl
+    ? `${PUBLIC}/choir-icon-512.png?v=${version}`
+    : `${PUBLIC}/notae-icon.png`;
+  setHeadLink("icon", tabIcon);
+  setHeadLink("apple-touch-icon", tabIcon);
   setHeadLink("manifest", `${PUBLIC}/manifest.json?v=${version}`);
 }
 
