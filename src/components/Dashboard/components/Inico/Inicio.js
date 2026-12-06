@@ -355,6 +355,30 @@ export default function Inicio() {
                         ))}
                       </ul>
                     )}
+                    {evt.churchSongs?.length > 0 && (
+                      <div className="mt-3">
+                        <p className="text-xs text-amber-800">{evt.churchNote}</p>
+                        <ul className="mt-1 space-y-1 text-xs text-amber-900">
+                          {evt.churchSongs.map((song) => (
+                            <li key={song.title} className="flex flex-wrap items-center gap-x-2">
+                              <span>
+                                <span className="text-amber-700">•</span> {song.title}
+                              </span>
+                              {song.youtube && (
+                                <a
+                                  href={song.youtube}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="underline underline-offset-2 text-amber-800 hover:opacity-80"
+                                >
+                                  cómo suena
+                                </a>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                   <span className="text-xs text-amber-700 whitespace-nowrap">
                     {timeDifference(evt.date)}

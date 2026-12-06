@@ -1,7 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Facebook, Instagram } from "lucide-react";
 import { supabase } from "../../../../supabase/client";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 import { assignRosterSeat, getSeatLabel } from "../../../../utils/rosterSeats";
+
+function socialHref(value, site) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  if (/^https?:\/\//i.test(text)) return text;
+  return `https://${site}/${text.replace(/^@/, "")}`;
+}
 
 export default function Profile() {
   const [user, setUser] = useState(null);
@@ -9,6 +17,7 @@ export default function Profile() {
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const editingRef = useRef(false);
   editingRef.current = editing;
 
@@ -87,15 +96,41 @@ export default function Profile() {
   const handleSubmit = async () => {
     const { nombre, email, cuerda, localidad, fecha_nacimiento, choir_id } =
       profile;
-    const { error } = await supabase
+    const payload = {
+      nombre,
+      email,
+      cuerda,
+      localidad,
+      fecha_nacimiento,
+      sobre_mi: profile.sobre_mi || "",
+      instagram: profile.instagram || "",
+      facebook: profile.facebook || "",
+    };
+    let { error } = await supabase
       .from("users")
-      .update({ nombre, email, cuerda, localidad, fecha_nacimiento })
-      .eq("id", user.id);
+      .update(payload)
+      .eq("id", user.id)
+      .select("sobre_mi, instagram, facebook")
+      .single();
+    if (error && /sobre_mi|instagram|facebook/i.test(error.message || "")) {
+      setSaveError(
+        "Sobre mí, Instagram y Facebook no se han guardado: faltan las columnas en la base de datos. El resto del perfil sí se puede guardar."
+      );
+      const rest = { ...payload };
+      delete rest.sobre_mi;
+      delete rest.instagram;
+      delete rest.facebook;
+      ({ error } = await supabase.from("users").update(rest).eq("id", user.id));
+      if (!error) setEditing(true);
+      return;
+    }
 
     if (error) {
       console.error(error.message);
+      setSaveError(error.message || "No se pudo guardar el perfil.");
       return;
     }
+    setSaveError("");
 
     // Claim a fixed hemicycle seat for this cuerda (replaces a fake placeholder)
     let roster_seat_id = profile.roster_seat_id;
@@ -240,31 +275,85 @@ export default function Profile() {
             />
           </div>
 
-          {profile.roster_seat_id && (
-            <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
-              Plaza en el hemiciclo:{" "}
-              <span className="font-semibold">
-                {getSeatLabel(profile.roster_seat_id)?.cuerda ||
-                  profile.roster_seat_id}
-              </span>
-              <span className="text-gray-500">
-                {" "}
-                (ocupa el sitio que antes era “
-                {getSeatLabel(profile.roster_seat_id)?.placeholderName}”)
-              </span>
+          <div>
+            <label className="block text-sm mb-1 font-medium" htmlFor="sobre-mi">
+              Sobre mí
+            </label>
+            <textarea
+              id="sobre-mi"
+              name="sobre_mi"
+              rows={4}
+              value={profile.sobre_mi || ""}
+              onChange={handleChange}
+              disabled={!editing}
+              placeholder="Formación, aficiones, etc."
+              className="w-full p-2 rounded border border-gray-300 bg-white placeholder:text-gray-400 disabled:bg-white"
+            />
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm mb-1 font-medium" htmlFor="instagram">
+                Instagram
+              </label>
+              <div className="flex items-center gap-2">
+                {socialHref(profile.instagram, "instagram.com") ? (
+                  <a
+                    href={socialHref(profile.instagram, "instagram.com")}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-gray-700 hover:text-gray-900"
+                    aria-label="Abrir Instagram"
+                  >
+                    <Instagram className="h-5 w-5" />
+                  </a>
+                ) : (
+                  <Instagram className="h-5 w-5 text-gray-500" />
+                )}
+                <input
+                  id="instagram"
+                  name="instagram"
+                  value={profile.instagram || ""}
+                  onChange={handleChange}
+                  disabled={!editing}
+                  placeholder="@usuario"
+                  className="w-full p-2 rounded border border-gray-300 bg-white placeholder:text-gray-400 disabled:bg-white"
+                />
+              </div>
             </div>
-          )}
-          {!profile.roster_seat_id && profile.cuerda && (
-            <p className="text-sm text-amber-700">
-              Guarda el perfil para ocupar una plaza libre de tu cuerda en el
-              hemiciclo.
-            </p>
-          )}
-          {!profile.cuerda && (
-            <p className="text-sm text-gray-500">
-              Elige tu cuerda y guarda: sustituirás una plaza ficticia del
-              semicírculo.
-            </p>
+            <div>
+              <label className="block text-sm mb-1 font-medium" htmlFor="facebook">
+                Facebook
+              </label>
+              <div className="flex items-center gap-2">
+                {socialHref(profile.facebook, "facebook.com") ? (
+                  <a
+                    href={socialHref(profile.facebook, "facebook.com")}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-gray-700 hover:text-gray-900"
+                    aria-label="Abrir Facebook"
+                  >
+                    <Facebook className="h-5 w-5" />
+                  </a>
+                ) : (
+                  <Facebook className="h-5 w-5 text-gray-500" />
+                )}
+                <input
+                  id="facebook"
+                  name="facebook"
+                  value={profile.facebook || ""}
+                  onChange={handleChange}
+                  disabled={!editing}
+                  placeholder="usuario o enlace"
+                  className="w-full p-2 rounded border border-gray-300 bg-white placeholder:text-gray-400 disabled:bg-white"
+                />
+              </div>
+            </div>
+          </div>
+
+          {saveError && (
+            <p className="text-sm text-rose-700">{saveError}</p>
           )}
 
           {/* Actions */}

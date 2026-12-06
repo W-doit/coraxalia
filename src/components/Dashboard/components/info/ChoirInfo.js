@@ -1,8 +1,58 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../../../supabase/client";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
-import { Pencil, Save, PlusCircle } from "lucide-react";
+import { Facebook, Instagram, Pencil, PlusCircle, Save } from "lucide-react";
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
+
+const VOICE_ORDER = [
+  "soprano1",
+  "soprano2",
+  "contraalto1",
+  "contraalto2",
+  "tenor1",
+  "tenor2",
+  "bajo1",
+  "bajo2",
+];
+
+const VOICE_LABEL = {
+  soprano1: "Soprano 1",
+  soprano2: "Soprano 2",
+  contraalto1: "Contraalto 1",
+  contraalto2: "Contraalto 2",
+  tenor1: "Tenor 1",
+  tenor2: "Tenor 2",
+  bajo1: "Bajo 1",
+  bajo2: "Bajo 2",
+};
+
+function memberName(member) {
+  return member.nombre || member.username || "Miembro";
+}
+
+function voiceLabel(cuerda) {
+  return VOICE_LABEL[cuerda] || cuerda || "";
+}
+
+function socialHref(value, site) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  if (/^https?:\/\//i.test(text)) return text;
+  return `https://${site}/${text.replace(/^@/, "")}`;
+}
+
+function voiceRank(cuerda) {
+  const index = VOICE_ORDER.indexOf(cuerda);
+  return index === -1 ? VOICE_ORDER.length : index;
+}
+
+function sortMembers(list) {
+  return [...list].sort((a, b) => {
+    const byVoice = voiceRank(a.cuerda) - voiceRank(b.cuerda);
+    if (byVoice) return byVoice;
+    return memberName(a).localeCompare(memberName(b), "es");
+  });
+}
 
 function parseInfoBlocks(rules) {
   if (!rules) return { normas: "", equipo: "" };
@@ -33,6 +83,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
   const [choirInfo, setChoirInfo] = useState(null);
   const [normas, setNormas] = useState("");
   const [equipo, setEquipo] = useState("");
+  const [members, setMembers] = useState([]);
   const [userRole, setUserRole] = useState("member");
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -84,9 +135,20 @@ export default function ChoirInfo({ choirId: propChoirId }) {
       setChoirId(effectiveChoirId);
 
       if (!effectiveChoirId) {
+        setMembers([]);
         setLoading(false);
         return;
       }
+
+      const { data: people } = await supabase
+        .from("users")
+        .select(
+          "id, nombre, username, image_url, cuerda, sobre_mi, instagram, facebook, role"
+        )
+        .eq("choir_id", effectiveChoirId);
+      setMembers(
+        sortMembers((people || []).filter((member) => member.role !== "admin"))
+      );
 
       const { data: choir } = await supabase
         .from("choir_info")
@@ -282,7 +344,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
           Información del Coro
         </h2>
 
-        {canEdit && (
+        {canEdit && activeTab !== "members" && (
           <button
             onClick={() => (isEditing ? handleSave() : setIsEditing(true))}
             disabled={saving}
@@ -304,6 +366,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
       <div className="mb-4 flex flex-wrap gap-2 justify-center sm:justify-start">
         {[
           { value: "about", label: "Sobre Nosotros" },
+          { value: "members", label: "Miembros" },
           { value: "rules", label: "Normas y Reglamento" },
           { value: "board", label: "Equipo Administrativo" },
         ].map((tab) => (
@@ -318,6 +381,80 @@ export default function ChoirInfo({ choirId: propChoirId }) {
           </button>
         ))}
       </div>
+
+      {activeTab === "members" && (
+        <div>
+          {members.length === 0 ? (
+            <p className="text-sm text-gray-600">Aún no hay miembros.</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+              {members.map((member) => {
+                const instagram = socialHref(member.instagram, "instagram.com");
+                const facebook = socialHref(member.facebook, "facebook.com");
+                return (
+                  <article
+                    key={member.id}
+                    className="flex gap-3 rounded-lg border border-gray-200 bg-white p-3"
+                  >
+                    {member.image_url ? (
+                      <img
+                        src={member.image_url}
+                        alt=""
+                        className="h-14 w-14 shrink-0 rounded-full object-cover border border-gray-200"
+                      />
+                    ) : (
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-100 text-sm font-medium text-gray-500">
+                        {memberName(member).slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm text-gray-900 truncate">
+                        {memberName(member)}
+                      </p>
+                      {voiceLabel(member.cuerda) && (
+                        <p className="text-xs text-gray-500">
+                          {voiceLabel(member.cuerda)}
+                        </p>
+                      )}
+                      {member.sobre_mi?.trim() && (
+                        <p className="mt-1 text-xs text-gray-700 whitespace-pre-wrap line-clamp-3">
+                          {member.sobre_mi}
+                        </p>
+                      )}
+                      {(instagram || facebook) && (
+                        <div className="mt-1.5 flex items-center gap-2">
+                          {instagram && (
+                            <a
+                              href={instagram}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-gray-600 hover:text-gray-900"
+                              aria-label={`Instagram de ${memberName(member)}`}
+                            >
+                              <Instagram className="h-4 w-4" />
+                            </a>
+                          )}
+                          {facebook && (
+                            <a
+                              href={facebook}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-gray-600 hover:text-gray-900"
+                              aria-label={`Facebook de ${memberName(member)}`}
+                            >
+                              <Facebook className="h-4 w-4" />
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {activeTab === "about" && (
         <div className="grid gap-4 sm:gap-6 md:grid-cols-2">

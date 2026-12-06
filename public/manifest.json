@@ -26,7 +26,7 @@
   "start_url": "/app?source=pwa",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "theme_color": "#f97316",
   "background_color": "#fff7ed",
   "categories": ["music", "lifestyle"]

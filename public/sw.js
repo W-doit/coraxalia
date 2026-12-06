@@ -1,5 +1,5 @@
 /* Coraxalia PWA service worker — Netlify / HTTPS */
-const CACHE = "coraxalia-shell-v4";
+const CACHE = "coraxalia-shell-v5";
 const ICON_CACHE = "choir-icons-v1";
 const SCORE_CACHE = "coraxalia-scores-v1";
 const CHOIR_ICONS = ["/choir-icon-192.png", "/choir-icon-512.png"];
@@ -93,35 +93,54 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // SPA navigations: network first, offline shell fallback
+  // SPA navigations: latest page online, saved shell when the reload has no network
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put("/index.html", copy));
-          return response;
-        })
-        .catch(() => caches.match("/index.html"))
-    );
+    event.respondWith(serveNavigation(request));
     return;
   }
 
-  // Same-origin static: cache falling back to network
+  // Same-origin static: saved file when the network fails
   if (url.origin === self.location.origin) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        const fetched = fetch(request)
-          .then((response) => {
-            if (response && response.ok) {
-              const copy = response.clone();
-              caches.open(CACHE).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          })
-          .catch(() => cached);
-        return cached || fetched;
-      })
-    );
+    event.respondWith(serveStatic(request));
   }
 });
+
+async function serveAppShell() {
+  const cache = await caches.open(CACHE);
+  const keys = ["/", "/index.html", "/app"];
+  for (const key of keys) {
+    const hit = await cache.match(key);
+    if (hit) return hit;
+  }
+  return new Response(
+    "<!doctype html><meta charset=utf-8><p style=\"font-family:sans-serif;padding:24px\">Sin conexión. Cierra la app y ábrela de nuevo.</p>",
+    { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } }
+  );
+}
+
+async function serveNavigation(request) {
+  try {
+    const response = await fetch(request);
+    if (response && response.ok) {
+      const cache = await caches.open(CACHE);
+      await cache.put("/index.html", response.clone());
+      await cache.put("/", response.clone());
+    }
+    return response;
+  } catch {
+    return serveAppShell();
+  }
+}
+
+async function serveStatic(request) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(request);
+  try {
+    const response = await fetch(request);
+    if (response && response.ok) cache.put(request, response.clone());
+    return response;
+  } catch (error) {
+    if (cached) return cached;
+    throw error;
+  }
+}
