@@ -5,6 +5,7 @@ import {
   Info as InfoIcon,
   Calendar,
   Music,
+  Headphones,
   CreditCard,
   Settings as SettingsIcon,
   Users,
@@ -24,6 +25,7 @@ import HomeComponent from "./components/Inico/Inicio";
 import Payments from "./components/pago/Pagos";
 import Members from "./components/Members/Members";
 import Repertoire from "./components/Repertoire/Repertoire";
+import Estudio from "./components/Estudio/Estudio";
 import SettingsComponent from "./components/Settings/SettingsComponent";
 import InstallAppButton from "./components/InstallAppButton";
 import { applyBrandTheme, DEFAULT_BRAND, readStoredBrand } from "../../utils/brandTheme";
@@ -32,6 +34,7 @@ import { fetchChoirBrand } from "../../utils/choirBrand";
 import { DATA_REFRESH_EVENT } from "../../utils/offlineData";
 import { syncAppData } from "../../utils/syncAppData";
 import ConnectionStatus from "./components/ConnectionStatus";
+import LanguageSwitch from "./components/LanguageSwitch";
 
 export default function AdminDashboard() {
   const { t } = useTranslation();
@@ -61,6 +64,7 @@ export default function AdminDashboard() {
     { title: t("adminDashboard.nav.choirInfo"), icon: <InfoIcon size={18} />, key: "info" },
     { title: t("adminDashboard.nav.concerts"), icon: <Calendar size={18} />, key: "concerts" },
     { title: t("adminDashboard.nav.repertoire"), icon: <Music size={18} />, key: "repertoire" },
+    { title: t("adminDashboard.nav.study"), icon: <Headphones size={18} />, key: "study" },
     { title: t("adminDashboard.nav.payments"), icon: <CreditCard size={18} />, key: "payments" },
     { title: t("adminDashboard.nav.members"), icon: <Users size={18} />, key: "members" },
     { title: t("adminDashboard.nav.settings"), icon: <SettingsIcon size={18} />, key: "settings" },
@@ -197,6 +201,7 @@ export default function AdminDashboard() {
       case "info": return <ChoirInfo />;
       case "concerts": return <Concerts />;
       case "repertoire": return <Repertoire isAdmin={true} />;
+      case "study": return <Estudio />;
       case "payments": return <Payments />;
       case "members": return <Members />;
       case "settings": return <SettingsComponent user={user} setThemeColor={setThemeColor} />;
@@ -301,6 +306,7 @@ export default function AdminDashboard() {
             sidebarWide ? "px-4" : "px-2"
           }`}
         >
+          <LanguageSwitch collapsed={!sidebarWide} />
           <ConnectionStatus collapsed={!sidebarWide} />
           <InstallAppButton
             choirName={choirName}

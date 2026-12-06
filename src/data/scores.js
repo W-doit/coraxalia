@@ -150,7 +150,7 @@ export const scoresCatalog = [
     title: "La Nieve",
     aliases: ["la nieve"],
     composer: "",
-    category: "Navidad",
+    category: "No Sacro",
     scoreUrl: driveFileUrl("11IsOIjG0n8OVIPRlqXedHwk6YmjwzIYe"),
   },
   {
@@ -185,7 +185,7 @@ export const scoresCatalog = [
     title: "When You Believe",
     aliases: ["when you believe", "when you belive"],
     composer: "Stephen Schwartz / John Leavitt",
-    category: "Navidad",
+    category: "No Sacro",
     scoreUrl: driveFileUrl("1j3RPX7Y74tt8ZJoi-O-Tyqkcwzzv4mrQ"),
   },
   {

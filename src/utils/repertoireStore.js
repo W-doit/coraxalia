@@ -52,6 +52,20 @@ export async function getChoirIdForCurrentUser() {
 
 let seedInFlight = null;
 
+function catalogCategory(title) {
+  const key = titleKey(title);
+  const score = scoresCatalog.find((item) => titleKey(item.title) === key);
+  return score?.category || "";
+}
+
+function withCatalogCategory(pieces) {
+  return pieces.map((piece) => {
+    const category = catalogCategory(piece.title);
+    if (!category || category === piece.category) return piece;
+    return { ...piece, category };
+  });
+}
+
 function dedupeByTitle(pieces) {
   const seen = new Set();
   const out = [];
@@ -91,7 +105,7 @@ function seedLocalCatalog(userId) {
  * Insert catalog scores that are missing for this choir.
  * Safe to call repeatedly — skips titles that already exist.
  */
-export async function seedCatalogPieces({ choirId, userId } = {}) {
+export async function seedCatalogPieces({ choirId, userId, isAdmin = false } = {}) {
   if (seedInFlight) return seedInFlight;
 
   seedInFlight = (async () => {
@@ -99,7 +113,7 @@ export async function seedCatalogPieces({ choirId, userId } = {}) {
 
     const { data: existingRows, error: listError } = await supabase
       .from("repertoire_pieces")
-      .select("id, title, created_at")
+      .select("id, title, category, created_at")
       .eq("choir_id", choirId)
       .order("created_at", { ascending: true });
 
@@ -115,6 +129,21 @@ export async function seedCatalogPieces({ choirId, userId } = {}) {
     }
     if (deleteIds.length) {
       await supabase.from("repertoire_pieces").delete().in("id", deleteIds);
+    }
+
+    if (isAdmin) {
+      const misplaced = (existingRows || []).filter((row) => {
+        const category = catalogCategory(row.title);
+        return category && category !== row.category && !deleteIds.includes(row.id);
+      });
+      await Promise.all(
+        misplaced.map((row) =>
+          supabase
+            .from("repertoire_pieces")
+            .update({ category: catalogCategory(row.title) })
+            .eq("id", row.id)
+        )
+      );
     }
 
     const toInsert = scoresCatalog
@@ -147,20 +176,22 @@ export async function seedCatalogPieces({ choirId, userId } = {}) {
 
 export async function listPieces(choirId, category) {
   if (choirId) {
-    let q = supabase
+    const { data, error } = await supabase
       .from("repertoire_pieces")
       .select("*")
       .eq("choir_id", choirId)
       .order("title");
-    if (category) q = q.eq("category", category);
-    const { data, error } = await q;
     if (!error && data && data.length > 0) {
-      return { pieces: sortByTitle(dedupeByTitle(data)), source: "supabase" };
+      let pieces = withCatalogCategory(dedupeByTitle(data));
+      if (category) pieces = pieces.filter((piece) => piece.category === category);
+      return { pieces: sortByTitle(pieces), source: "supabase" };
     }
   }
 
-  let pieces = readLocal(PIECES_KEY).filter(
-    (p) => !choirId || p.choir_id === choirId || !p.choir_id
+  let pieces = withCatalogCategory(
+    readLocal(PIECES_KEY).filter(
+      (p) => !choirId || p.choir_id === choirId || !p.choir_id
+    )
   );
   if (category) pieces = pieces.filter((p) => p.category === category);
 

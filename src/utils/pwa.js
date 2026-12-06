@@ -54,6 +54,76 @@ export function captureInstallPromptEarly() {
   });
 }
 
+const SHELL_CACHE = "coraxalia-shell-v5";
+
+/** Keep the page files on the device so an offline reload can open again. */
+export async function warmAppShell() {
+  if (typeof window === "undefined" || !("caches" in window) || !navigator.onLine) return;
+  const cache = await caches.open(SHELL_CACHE);
+  const urls = new Set([
+    "/",
+    "/index.html",
+    "/notae-icon.png",
+    "/favicon.ico",
+    "/pdf.worker.min.js",
+    window.location.pathname,
+  ]);
+  document.querySelectorAll("script[src], link[rel='stylesheet'][href]").forEach((el) => {
+    const href = el.src || el.href;
+    if (href && href.startsWith(window.location.origin)) urls.add(href);
+  });
+  await Promise.all(
+    [...urls].map(async (url) => {
+      try {
+        const response = await fetch(url);
+        if (response.ok) await cache.put(url, response);
+      } catch {
+        /* A missing file should not block the rest of the shell. */
+      }
+    })
+  );
+}
+
+/** Pull-down reload is a full page load. Offline, that load can come back blank. */
+export function blockOfflineReload() {
+  if (typeof window === "undefined") return;
+
+  const apply = () => {
+    document.documentElement.classList.toggle("offline-lock", !navigator.onLine);
+  };
+  apply();
+  window.addEventListener("online", () => {
+    apply();
+    warmAppShell();
+  });
+  window.addEventListener("offline", apply);
+
+  let startY = 0;
+  document.addEventListener(
+    "touchstart",
+    (event) => {
+      startY = event.touches[0]?.clientY || 0;
+    },
+    { passive: true }
+  );
+  document.addEventListener(
+    "touchmove",
+    (event) => {
+      if (navigator.onLine) return;
+      const y = event.touches[0]?.clientY || 0;
+      if (y <= startY) return;
+      let node = event.target;
+      while (node && node !== document.body) {
+        if (node.scrollTop > 0) return;
+        node = node.parentElement;
+      }
+      if ((document.scrollingElement?.scrollTop || 0) > 0) return;
+      event.preventDefault();
+    },
+    { passive: false }
+  );
+}
+
 export function registerServiceWorker() {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
   if (!isSecureContextForPwa()) {
@@ -69,6 +139,7 @@ export function registerServiceWorker() {
       .register(swUrl, { scope: "/" })
       .then((reg) => {
         reg.update();
+        warmAppShell();
         setInterval(() => reg.update(), 60 * 60 * 1000);
       })
       .catch((err) => {

@@ -34,7 +34,19 @@ const scheduleAsConcerts = () =>
     repertoire: JSON.stringify(evt.repertoire || []),
     is_cancelled: false,
     fromSchedule: true,
+    churchNote: evt.churchNote || "",
+    churchSongs: evt.churchSongs || [],
   }));
+
+function withChurchSongs(concert) {
+  const evt = scheduleEvents.find((item) => sameConcertTitleDate(item, concert));
+  if (!evt?.churchSongs?.length) return concert;
+  return {
+    ...concert,
+    churchNote: evt.churchNote || "",
+    churchSongs: evt.churchSongs,
+  };
+}
 
 const isUuid = (id) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -200,7 +212,7 @@ export default function Conciertos() {
     if (error) console.error("Error fetching concerts:", error);
 
     if (!error && data?.length) {
-      setConcerts(data);
+      setConcerts(data.map(withChurchSongs));
     } else {
       setConcerts(scheduleAsConcerts());
     }
@@ -663,6 +675,28 @@ export default function Conciertos() {
                             })()}
                           </ul>
                         </div>
+                      </div>
+                    )}
+                    {concert.churchSongs?.length > 0 && (
+                      <div className="text-sm text-gray-700">
+                        <p>{concert.churchNote}</p>
+                        <ul className="mt-1 space-y-1">
+                          {concert.churchSongs.map((song) => (
+                            <li key={song.title} className="flex flex-wrap items-center gap-x-2">
+                              <span>• {song.title}</span>
+                              {song.youtube && (
+                                <a
+                                  href={song.youtube}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="underline underline-offset-2 text-primary-700 hover:opacity-80"
+                                >
+                                  cómo suena
+                                </a>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
                       </div>
                     )}
 

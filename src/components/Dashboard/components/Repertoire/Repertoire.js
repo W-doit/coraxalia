@@ -2,12 +2,14 @@ import {
   Download,
   ExternalLink,
   FolderOpen,
+  Pencil,
   PlusCircle,
   Trash2,
+  Undo2,
   X,
   MessageSquare,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   extractDriveFileId,
   findScore,
@@ -77,6 +79,9 @@ export default function Repertorio({ isAdmin = false }) {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [hasLocalScore, setHasLocalScore] = useState(false);
+  const [useOnline, setUseOnline] = useState(false);
+  const [annotating, setAnnotating] = useState(false);
+  const localViewRef = useRef(null);
   const [savingScore, setSavingScore] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [newPiece, setNewPiece] = useState({
@@ -134,7 +139,8 @@ export default function Repertorio({ isAdmin = false }) {
   const scoreFileId = selected
     ? extractDriveFileId(selected.drive_file_url)
     : null;
-  const previewUrl = hasLocalScore ? null : drivePreviewUrl;
+  const showLocal = hasLocalScore && !useOnline;
+  const previewUrl = showLocal ? null : drivePreviewUrl;
 
   const folderUrl = getCategoryFolderUrl(activeTab);
 
@@ -146,7 +152,11 @@ export default function Repertorio({ isAdmin = false }) {
     setChoirId(nextChoirId);
     setUserId(nextUserId);
 
-    await seedCatalogPieces({ choirId: nextChoirId, userId: nextUserId });
+    await seedCatalogPieces({
+      choirId: nextChoirId,
+      userId: nextUserId,
+      isAdmin: ctx?.isAdmin,
+    });
 
     const { pieces: rows } = await listPieces(nextChoirId, category);
     setPieces(rows);
@@ -199,6 +209,8 @@ export default function Repertorio({ isAdmin = false }) {
   useEffect(() => {
     let cancelled = false;
     setHasLocalScore(false);
+    setUseOnline(false);
+    setAnnotating(false);
     setSaveError("");
 
     if (!scoreFileId) return undefined;
@@ -225,6 +237,7 @@ export default function Repertorio({ isAdmin = false }) {
     try {
       await saveLocalScore(scoreFileId);
       setHasLocalScore(true);
+      setUseOnline(false);
     } catch (error) {
       setSaveError(error?.message || "No se pudo guardar la partitura.");
     } finally {
@@ -300,7 +313,7 @@ export default function Repertorio({ isAdmin = false }) {
             Repertorio
           </h2>
           <p className="text-sm text-gray-500 mt-1">
-            Visualiza la partitura y las anotaciones del coro. Los audios están
+            Visualiza la partitura y las notas del director. Los audios están
             en la carpeta de Drive.
           </p>
         </div>
@@ -408,6 +421,55 @@ export default function Repertorio({ isAdmin = false }) {
                 : "Guardar en el dispositivo"}
           </button>
         )}
+        {hasLocalScore && (
+          <button
+            type="button"
+            onClick={() => {
+              setAnnotating(false);
+              setUseOnline((current) => {
+                if (current) return false;
+                if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                  setSaveError("Sin conexión: la partitura en línea no está disponible.");
+                  return false;
+                }
+                setSaveError("");
+                return true;
+              });
+            }}
+            className="inline-flex items-center gap-1 text-sm whitespace-nowrap px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50"
+          >
+            {showLocal ? "Ver en línea" : "Ver copia guardada"}
+          </button>
+        )}
+        {showLocal && (
+          <button
+            type="button"
+            onClick={() => setAnnotating((current) => !current)}
+            className="inline-flex items-center gap-1 text-sm whitespace-nowrap px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50"
+          >
+            <Pencil className="h-4 w-4" />
+            {annotating ? "Listo" : "Anotar"}
+          </button>
+        )}
+        {showLocal && annotating && (
+          <>
+            <button
+              type="button"
+              onClick={() => localViewRef.current?.undo()}
+              className="inline-flex items-center gap-1 text-sm whitespace-nowrap px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50"
+            >
+              <Undo2 className="h-4 w-4" />
+              Deshacer
+            </button>
+            <button
+              type="button"
+              onClick={() => localViewRef.current?.clear()}
+              className="inline-flex items-center gap-1 text-sm whitespace-nowrap px-3 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50"
+            >
+              Borrar anotaciones
+            </button>
+          </>
+        )}
         {isAdmin && selected && (
           <button
             type="button"
@@ -424,56 +486,18 @@ export default function Repertorio({ isAdmin = false }) {
         <p className="px-3 text-sm text-rose-700">{saveError}</p>
       )}
 
-      {/* PDF embed: saved copy on this device, otherwise the Drive preview */}
-      <div className="border-y border-gray-200 bg-white overflow-hidden">
-        {hasLocalScore && (
-          <p className="px-3 py-1 text-xs text-gray-500 bg-gray-50 border-b border-gray-200">
-            Copia guardada en este dispositivo. El enlace de Drive se mantiene.
-          </p>
-        )}
-        {hasLocalScore && scoreFileId ? (
-          <LocalScoreView fileId={scoreFileId} />
-        ) : previewUrl ? (
-          <iframe
-            title={selected?.title || "Partitura"}
-            src={previewUrl}
-            className="w-full h-[min(140vh,1800px)] bg-gray-100"
-            allow="autoplay"
-          />
-        ) : (
-          <div className="flex h-[min(60vh,640px)] flex-col items-center justify-center gap-2 px-4 text-center text-gray-500">
-            <p className="font-medium text-gray-700">
-              {pieces.length === 0
-                ? "Añade una pieza con enlace al PDF de Drive"
-                : "No se pudo generar la vista previa"}
-            </p>
-            <p className="text-sm max-w-md">
-              Usa un enlace de archivo de Google Drive (compartido con el coro).
-              El visor muestra la copia guardada en el dispositivo, o la de Drive si aún no se ha guardado.
-            </p>
-          </div>
-        )}
-      </div>
-
-      {/* Annotations under embed */}
       <div className="mx-3 sm:mx-4 md:mx-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-2">
           <MessageSquare className="h-5 w-5 text-gray-600" />
-          <h3 className="font-semibold text-gray-900">Anotaciones del coro</h3>
-          <span className="text-xs text-gray-500">
-            Visibles para todos · solo admin escribe
-          </span>
+          <h3 className="font-semibold text-gray-900">Notas del director</h3>
         </div>
 
         {!selected ? (
           <p className="text-sm text-gray-500">
-            Selecciona una partitura para ver anotaciones.
+            Selecciona una partitura para ver las notas.
           </p>
         ) : notes.length === 0 ? (
-          <p className="text-sm text-gray-500 mb-3">
-            Aún no hay anotaciones
-            {isAdmin ? ". Añade cortes, dinámica, entradas…" : "."}
-          </p>
+          <p className="text-sm text-gray-500 mb-3">Aún no hay notas.</p>
         ) : (
           <ul className="space-y-2 mb-4">
             {notes.map((n) => (
@@ -494,7 +518,7 @@ export default function Repertorio({ isAdmin = false }) {
                     type="button"
                     onClick={() => handleDeleteNote(n.id)}
                     className="text-gray-400 hover:text-rose-600 shrink-0"
-                    aria-label="Eliminar anotación"
+                    aria-label="Eliminar nota"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -520,6 +544,48 @@ export default function Repertorio({ isAdmin = false }) {
             >
               Añadir
             </button>
+          </div>
+        )}
+      </div>
+
+      {/* PDF embed: saved copy on this device, otherwise the Drive preview */}
+      <div className="border-y border-gray-200 bg-white overflow-hidden">
+        {showLocal && (
+          <p className="px-3 py-1 text-xs text-gray-500 bg-gray-50 border-b border-gray-200">
+            {annotating
+              ? "Anota sobre la copia de este dispositivo. Solo se guardan aquí, no las ve el coro."
+              : "Copia guardada en este dispositivo. El enlace de Drive se mantiene."}
+          </p>
+        )}
+        {useOnline && hasLocalScore && (
+          <p className="px-3 py-1 text-xs text-gray-500 bg-gray-50 border-b border-gray-200">
+            Partitura en línea. La copia del dispositivo sigue guardada.
+          </p>
+        )}
+        {showLocal && scoreFileId ? (
+          <LocalScoreView
+            ref={localViewRef}
+            fileId={scoreFileId}
+            editing={annotating}
+          />
+        ) : previewUrl ? (
+          <iframe
+            title={selected?.title || "Partitura"}
+            src={previewUrl}
+            className="w-full h-[min(140vh,1800px)] bg-gray-100"
+            allow="autoplay"
+          />
+        ) : (
+          <div className="flex h-[min(60vh,640px)] flex-col items-center justify-center gap-2 px-4 text-center text-gray-500">
+            <p className="font-medium text-gray-700">
+              {pieces.length === 0
+                ? "Añade una pieza con enlace al PDF de Drive"
+                : "No se pudo generar la vista previa"}
+            </p>
+            <p className="text-sm max-w-md">
+              Usa un enlace de archivo de Google Drive (compartido con el coro).
+              El visor muestra la copia guardada en el dispositivo, o la de Drive si aún no se ha guardado.
+            </p>
           </div>
         )}
       </div>

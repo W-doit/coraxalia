@@ -93,6 +93,12 @@ body {
   @apply bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100;
 }
 
+/* Offline: the pull-down gesture must not reload the page. */
+html.offline-lock,
+html.offline-lock body {
+  overscroll-behavior-y: none;
+}
+
 .my-swal-btn {
   background-color: var(--brand);
   color: white;

@@ -117,6 +117,14 @@ async function downloadLatest(supabase) {
   await read(
     supabase
       .from("users")
+      .select(
+        "id, nombre, username, image_url, cuerda, sobre_mi, instagram, facebook, role"
+      )
+      .eq("choir_id", choirId)
+  );
+  await read(
+    supabase
+      .from("users")
       .select("id, nombre, username, email, cuerda, roster_seat_id")
       .eq("choir_id", choirId)
   );
@@ -171,7 +179,7 @@ async function downloadLatest(supabase) {
   await read(
     supabase
       .from("repertoire_pieces")
-      .select("id, title, created_at")
+      .select("id, title, category, created_at")
       .eq("choir_id", choirId)
       .order("created_at", { ascending: true })
   );

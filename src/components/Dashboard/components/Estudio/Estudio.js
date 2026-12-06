@@ -1,0 +1,178 @@
+import { useEffect, useState } from "react";
+import { supabase } from "../../../../supabase/client";
+import { getDrivePreviewUrl } from "../../../../data/scores";
+import {
+  STUDY_VOICES,
+  driveAudioUrl,
+  studyLibrary,
+  voiceFromProfile,
+} from "../../../../data/studyTracks";
+import { readLocalScore } from "../../../../utils/localScores";
+import { SCORES_REFRESH_EVENT } from "../../../../utils/offlineData";
+import LocalScoreView from "../Repertoire/LocalScoreView";
+
+export default function Estudio() {
+  const [pieceTitle, setPieceTitle] = useState(studyLibrary[0]?.title || "");
+  const [voice, setVoice] = useState("soprano");
+  const [hasLocalScore, setHasLocalScore] = useState(false);
+  const [online, setOnline] = useState(
+    () => typeof navigator === "undefined" || navigator.onLine
+  );
+
+  const piece =
+    studyLibrary.find((item) => item.title === pieceTitle) || studyLibrary[0];
+  const audioId = piece?.tracks?.[voice] || "";
+  const previewUrl = piece
+    ? getDrivePreviewUrl(`https://drive.google.com/file/d/${piece.fileId}/view`)
+    : null;
+  const voiceLabel = STUDY_VOICES.find((item) => item.id === voice)?.label || voice;
+  const sharedWith = audioId
+    ? STUDY_VOICES.filter(
+        (item) => item.id !== voice && piece?.tracks?.[item.id] === audioId
+      ).map((item) => item.label)
+    : [];
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase.auth.getSession().then(async ({ data }) => {
+      const userId = data.session?.user?.id;
+      if (!userId) return;
+      const { data: row } = await supabase
+        .from("users")
+        .select("cuerda")
+        .eq("id", userId)
+        .single();
+      if (!cancelled && row?.cuerda) setVoice(voiceFromProfile(row.cuerda));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setHasLocalScore(false);
+    if (!piece?.fileId) return undefined;
+
+    const showLocal = () => {
+      readLocalScore(piece.fileId).then((data) => {
+        if (!cancelled) setHasLocalScore(Boolean(data));
+      });
+    };
+
+    showLocal();
+    window.addEventListener(SCORES_REFRESH_EVENT, showLocal);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(SCORES_REFRESH_EVENT, showLocal);
+    };
+  }, [piece?.fileId]);
+
+  return (
+    <div className="flex-1 space-y-4 pt-4 pb-3 sm:pb-4 md:pb-6">
+      <div className="pr-3 sm:pr-4 md:pr-6">
+        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Estudio</h2>
+        <p className="text-sm text-gray-500 mt-1">
+          Practica en casa. Elige la pieza y tu cuerda para oír el audio.
+        </p>
+      </div>
+
+      <div className="grid gap-3 pr-3 sm:pr-4 md:pr-6 sm:grid-cols-[minmax(0,1fr)_12rem]">
+        <div>
+          <label className="text-sm font-medium text-gray-700" htmlFor="study-piece">
+            Partitura
+          </label>
+          <select
+            id="study-piece"
+            value={piece?.title || ""}
+            onChange={(event) => setPieceTitle(event.target.value)}
+            className="mt-1 w-full border rounded-lg px-3 py-2 bg-white text-sm"
+          >
+            {studyLibrary.map((item) => (
+              <option key={item.fileId} value={item.title}>
+                {item.title}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="text-sm font-medium text-gray-700" htmlFor="study-voice">
+            Cuerda
+          </label>
+          <select
+            id="study-voice"
+            value={voice}
+            onChange={(event) => setVoice(event.target.value)}
+            className="mt-1 w-full border rounded-lg px-3 py-2 bg-white text-sm"
+          >
+            {STUDY_VOICES.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="pr-3 sm:pr-4 md:pr-6">
+        {online && audioId ? (
+          <div className="space-y-1">
+            <audio
+              key={audioId}
+              controls
+              preload="none"
+              src={driveAudioUrl(audioId)}
+              className="w-full"
+            >
+              Tu navegador no puede reproducir este audio.
+            </audio>
+            {sharedWith.length > 0 && (
+              <p className="text-xs text-gray-500">
+                Esta grabación va junta con {sharedWith.join(" y ")}.
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="text-sm text-gray-500">
+            {online
+              ? `No hay audio de ${voiceLabel} para esta pieza.`
+              : "Sin conexión: el audio no está disponible. La partitura guardada sí se puede ver."}
+          </p>
+        )}
+      </div>
+
+      <div className="border-y border-gray-200 bg-white overflow-hidden">
+        {hasLocalScore && (
+          <p className="px-3 py-1 text-xs text-gray-500 bg-gray-50 border-b border-gray-200">
+            Copia guardada en este dispositivo.
+          </p>
+        )}
+        {hasLocalScore && piece?.fileId ? (
+          <LocalScoreView fileId={piece.fileId} editing={false} />
+        ) : previewUrl && online ? (
+          <iframe
+            title={piece?.title || "Partitura"}
+            src={previewUrl}
+            className="w-full h-[min(80vh,1200px)] bg-gray-100"
+          />
+        ) : (
+          <div className="flex h-64 items-center justify-center px-4 text-center text-gray-500">
+            {online
+              ? "No se pudo mostrar la partitura."
+              : "Sin conexión y esta partitura no está guardada en el dispositivo."}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -4,6 +4,7 @@ import {
   Info as InfoIcon,
   Calendar,
   Music,
+  Headphones,
   CreditCard,
   LogOut,
   Settings as SettingsIcon,
@@ -21,6 +22,7 @@ import ChoirInfo from "./components/info/ChoirInfo";
 import HomeComponent from "./components/Inico/Inicio";
 import Payments from "./components/pago/Pagos";
 import Repertoire from "./components/Repertoire/Repertoire";
+import Estudio from "./components/Estudio/Estudio";
 import InstallAppButton from "./components/InstallAppButton";
 import { applyBrandTheme, DEFAULT_BRAND, readStoredBrand } from "../../utils/brandTheme";
 import { applyChoirManifest } from "../../utils/pwa";
@@ -28,6 +30,7 @@ import { fetchChoirBrand } from "../../utils/choirBrand";
 import { DATA_REFRESH_EVENT } from "../../utils/offlineData";
 import { syncAppData } from "../../utils/syncAppData";
 import ConnectionStatus from "./components/ConnectionStatus";
+import LanguageSwitch from "./components/LanguageSwitch";
 
 function MemberDashboard({ user: initialUser }) {
   const { t } = useTranslation();
@@ -113,6 +116,7 @@ function MemberDashboard({ user: initialUser }) {
     { title: t("memberDashboard.nav.choirInfo"), id: "info", icon: InfoIcon, roles: ["member", "director", "admin"] },
     { title: t("memberDashboard.nav.concerts"), id: "conciertos", icon: Calendar, roles: ["member", "director", "admin"] },
     { title: t("memberDashboard.nav.repertoire"), id: "repertorio", icon: Music, roles: ["member", "director", "admin"] },
+    { title: t("memberDashboard.nav.study"), id: "estudio", icon: Headphones, roles: ["member", "director", "admin"] },
     { title: t("memberDashboard.nav.payments"), id: "pagos", icon: CreditCard, roles: ["member", "director", "admin"] },
     { title: t("memberDashboard.nav.settings"), id: "configuracion", icon: SettingsIcon, roles: ["admin"] },
   ];
@@ -131,6 +135,8 @@ function MemberDashboard({ user: initialUser }) {
         return <Concerts />;
       case "repertorio":
         return <Repertoire isAdmin={false} />;
+      case "estudio":
+        return <Estudio />;
       case "pagos":
         return <Payments comingSoon />;
       default:
@@ -225,6 +231,7 @@ function MemberDashboard({ user: initialUser }) {
             sidebarWide ? "p-4" : "p-2"
           }`}
         >
+          <LanguageSwitch collapsed={!sidebarWide} />
           <ConnectionStatus collapsed={!sidebarWide} />
           <InstallAppButton choirName={choirName} collapsed={!sidebarWide} />
           <div

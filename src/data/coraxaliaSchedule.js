@@ -2,6 +2,98 @@
 
 export const REGULAR_REHEARSAL_PLACE = "Local de ensayo";
 
+/** Order for the Nerja mass, and for a rehearsal that is only that mass. */
+export const NERJA_REPERTOIRE = [
+  "Christmas Lullaby",
+  "El romance del ciego",
+  "Le message des anges",
+  "Tu scendi dalle stelle",
+  "Gloria",
+];
+
+/** Programme sung at the Algarrobo Costa market concert. */
+export const ALGARROBO_REPERTOIRE = [
+  "No la devemos dormir",
+  "Dadme albricias",
+  "Dindirindin",
+  "Villancico mejicano",
+  "Adeste fideles",
+  "Noche de paz",
+  "Christmas Lullaby",
+  "White Christmas",
+  "Tu scendi dalle stelle",
+  "Les mesages des anges",
+  "El romance del ciego",
+  "Campanas de la mezquita",
+  "Bis: Gloria",
+];
+
+function pieceKey(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/^bis:\s*/, "")
+    .replace(/\b(le|les|la|el|the)\b/g, "")
+    .replace(/mesages|messages/g, "message")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function samePiece(a, b) {
+  return pieceKey(a) === pieceKey(b);
+}
+
+/**
+ * Carols the church sings at the Nerja mass. The choir may join.
+ * Links are simple church recordings of the usual tune.
+ */
+export const NERJA_CHURCH_SONGS = [
+  {
+    title: "Hark, the herald-angels sing",
+    youtube: "https://www.youtube.com/watch?v=lFEfIZJfI2o",
+  },
+  {
+    title: "It came upon the midnight clear",
+    youtube: "https://www.youtube.com/watch?v=hBiKxP3-vLA",
+  },
+  {
+    title: "The Virgin Mary had a baby boy",
+    youtube: "https://www.youtube.com/watch?v=kOiwbABmhcU",
+  },
+  {
+    title: "In the bleak mid-winter",
+    youtube: "https://www.youtube.com/watch?v=xAzQIS4-MpY",
+  },
+  {
+    title: "Go tell it on the mountains",
+    youtube: "https://www.youtube.com/watch?v=0LZ4e4O6WFA",
+  },
+  {
+    title: "See him lying on a bed of straw",
+    youtube: "https://www.youtube.com/watch?v=V4B72ZFwhBM",
+  },
+  {
+    title: "Silent night, Holy night",
+    youtube: "https://www.youtube.com/watch?v=72krj6wK1PU",
+  },
+  {
+    title: "O come, all ye faithful",
+    youtube: "https://www.youtube.com/watch?v=rKg_87oMi0A",
+  },
+];
+
+export const NERJA_CHURCH_NOTE =
+  "La iglesia canta estos villancicos. Podemos unirnos si queremos.";
+
+/** Nerja first, then the Algarrobo carols that are not already in that set. */
+export const NERJA_AND_ALGARROBO_REPERTOIRE = [
+  ...NERJA_REPERTOIRE,
+  ...ALGARROBO_REPERTOIRE.filter(
+    (piece) => !NERJA_REPERTOIRE.some((nerja) => samePiece(piece, nerja))
+  ),
+];
+
 export const rehearsals = [
   {
     id: "reh-2026-12-02",
@@ -20,11 +112,11 @@ export const rehearsals = [
   },
   {
     id: "reh-2026-12-07",
-    title: "Ensayo Misa Nerja y repaso villancicos",
-    date: "2026-12-07T12:00:00+01:00",
+    title: "Misa Nerja y villancicos",
+    date: "2026-12-07T17:30:00+01:00",
     location: REGULAR_REHEARSAL_PLACE,
-    notes: "Lunes 7 · Local de ensayo",
-    hasTime: false,
+    notes: "Lunes 7 · 17:30. Ensayaremos lo de Nerja y todos los villancicos.",
+    repertoire: NERJA_AND_ALGARROBO_REPERTOIRE,
   },
 ];
 
@@ -45,21 +137,7 @@ export const events = [
     venue: "Mercadillo de Algarrobo",
     address: "Algarrobo",
     description: "Sábado 5 · 17:00 h",
-    repertoire: [
-      "No la devemos dormir",
-      "Dadme albricias",
-      "Dindirindin",
-      "Villancico mejicano",
-      "Adeste fideles",
-      "Noche de paz",
-      "Christmas Lullaby",
-      "White Christmas",
-      "Tu scendi dalle stelle",
-      "Les mesages des anges",
-      "El romance del ciego",
-      "Campanas de la mezquita",
-      "Bis: Gloria",
-    ],
+    repertoire: ALGARROBO_REPERTOIRE,
   },
   {
     id: "evt-2026-12-10",
@@ -68,7 +146,9 @@ export const events = [
     venue: "Nerja",
     address: "Nerja",
     description: "Jueves 10 · 16:00 h",
-    repertoire: [],
+    repertoire: NERJA_REPERTOIRE,
+    churchNote: NERJA_CHURCH_NOTE,
+    churchSongs: NERJA_CHURCH_SONGS,
   },
   {
     id: "evt-2026-12-13",
