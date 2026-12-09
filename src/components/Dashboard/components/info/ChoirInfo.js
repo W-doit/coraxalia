@@ -1,19 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { supabase } from "../../../../supabase/client";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
+import { resolveChoirCopy } from "../../../../data/choirInfoCopy";
 import { Facebook, Instagram, Pencil, PlusCircle, Save } from "lucide-react";
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
-
-const VOICE_ORDER = [
-  "soprano1",
-  "soprano2",
-  "contraalto1",
-  "contraalto2",
-  "tenor1",
-  "tenor2",
-  "bajo1",
-  "bajo2",
-];
 
 const VOICE_LABEL = {
   soprano1: "Soprano 1",
@@ -26,12 +17,15 @@ const VOICE_LABEL = {
   bajo2: "Bajo 2",
 };
 
-function memberName(member) {
-  return member.nombre || member.username || "Miembro";
+function memberName(member, fallback) {
+  return member.nombre || member.username || fallback;
 }
 
-function voiceLabel(cuerda) {
-  return VOICE_LABEL[cuerda] || cuerda || "";
+function voiceLabel(cuerda, t) {
+  if (!cuerda) return "";
+  return t(`choirInfo.voices.${cuerda}`, {
+    defaultValue: VOICE_LABEL[cuerda] || cuerda,
+  });
 }
 
 function socialHref(value, site) {
@@ -41,17 +35,11 @@ function socialHref(value, site) {
   return `https://${site}/${text.replace(/^@/, "")}`;
 }
 
-function voiceRank(cuerda) {
-  const index = VOICE_ORDER.indexOf(cuerda);
-  return index === -1 ? VOICE_ORDER.length : index;
-}
-
 function sortMembers(list) {
-  return [...list].sort((a, b) => {
-    const byVoice = voiceRank(a.cuerda) - voiceRank(b.cuerda);
-    if (byVoice) return byVoice;
-    return memberName(a).localeCompare(memberName(b), "es");
-  });
+  const nameOf = (member) => member.nombre || member.username || "";
+  return [...list].sort((a, b) =>
+    nameOf(a).localeCompare(nameOf(b), "es", { sensitivity: "base" })
+  );
 }
 
 function parseInfoBlocks(rules) {
@@ -78,11 +66,16 @@ function parseInfoBlocks(rules) {
   return { normas: "", equipo: "" };
 }
 
+function pageLanguage(language) {
+  return String(language || "").startsWith("en") ? "en" : "es";
+}
+
 export default function ChoirInfo({ choirId: propChoirId }) {
+  const { t, i18n } = useTranslation();
+  const lang = pageLanguage(i18n.language);
   const [activeTab, setActiveTab] = useState("about");
   const [choirInfo, setChoirInfo] = useState(null);
-  const [normas, setNormas] = useState("");
-  const [equipo, setEquipo] = useState("");
+  const [copies, setCopies] = useState(null);
   const [members, setMembers] = useState([]);
   const [userRole, setUserRole] = useState("member");
   const [isEditing, setIsEditing] = useState(false);
@@ -158,28 +151,24 @@ export default function ChoirInfo({ choirId: propChoirId }) {
 
       if (choir) {
         const blocks = parseInfoBlocks(choir.rules);
-        setChoirInfo(choir);
-        setNormas(blocks.normas);
-
-        if (blocks.equipo) {
-          setEquipo(blocks.equipo);
-        } else {
+        let equipoText = blocks.equipo;
+        if (!equipoText) {
           const { data: boardData } = await supabase
             .from("choir_board")
             .select("name, position")
             .eq("choir_id", effectiveChoirId)
             .order("order_index");
 
-          const legacy = (boardData || [])
+          equipoText = (boardData || [])
             .map((m) => [m.name, m.position].filter(Boolean).join(" — "))
             .filter(Boolean)
             .join("\n");
-          setEquipo(legacy);
         }
+        setChoirInfo(choir);
+        setCopies(resolveChoirCopy(choir, blocks.normas, equipoText));
       } else {
         setChoirInfo(null);
-        setNormas("");
-        setEquipo("");
+        setCopies(null);
       }
 
       setLoading(false);
@@ -194,22 +183,28 @@ export default function ChoirInfo({ choirId: propChoirId }) {
   }, [propChoirId]);
 
   const handleSave = async () => {
-    if (userRole !== "admin" || !choirId || !choirInfo) return;
+    if (userRole !== "admin" || !choirId || !choirInfo || !copies?.es || !copies?.en) return;
     setSaving(true);
 
+    const spanish = copies?.es || {};
+    const english = copies?.en || {};
     const { error } = await supabase
       .from("choir_info")
       .update({
-        name: choirInfo.name,
-        founded: choirInfo.founded,
-        description: choirInfo.description,
-        director_name: choirInfo.director_name,
-        director_bio: choirInfo.director_bio,
-        rehearsal_day: choirInfo.rehearsal_day,
-        rehearsal_time: choirInfo.rehearsal_time,
-        rehearsal_location: choirInfo.rehearsal_location,
-        rehearsal_address: choirInfo.rehearsal_address,
-        rules: { normas, equipo },
+        name: spanish.name,
+        founded: spanish.founded,
+        description: english.description,
+        director_name: spanish.director_name || english.director_name,
+        director_bio: english.director_bio,
+        rehearsal_day: spanish.rehearsal_day,
+        rehearsal_time: spanish.rehearsal_time,
+        rehearsal_location: spanish.rehearsal_location,
+        rehearsal_address: spanish.rehearsal_address,
+        rules: {
+          normas: spanish.normas,
+          equipo: spanish.equipo,
+          i18n: copies,
+        },
       })
       .eq("choir_id", choirId);
 
@@ -241,21 +236,28 @@ export default function ChoirInfo({ choirId: propChoirId }) {
     if (!error && data) {
       setShowCreateModal(false);
       setChoirInfo(data);
-      setNormas("");
-      setEquipo("");
+      setCopies(resolveChoirCopy(data, "", ""));
     } else {
       console.error("Error creating choir info:", error);
     }
   };
 
+  const view = copies?.[lang] || {};
+  const setField = (key, value) => {
+    setCopies((prev) => ({
+      ...(prev || {}),
+      [lang]: { ...(prev?.[lang] || {}), [key]: value },
+    }));
+  };
+
   if (loading) {
-    return <p className="pt-8 pr-8 pb-8 text-center">Cargando información...</p>;
+    return <p className="pt-8 pr-8 pb-8 text-center">{t("choirInfo.loading")}</p>;
   }
 
   if (!choirId) {
     return (
       <p className="pt-8 pr-8 pb-8 text-center text-gray-600">
-        No estás asignado a ningún coro. Contacta con el administrador.
+        {t("choirInfo.noChoir")}
       </p>
     );
   }
@@ -264,14 +266,13 @@ export default function ChoirInfo({ choirId: propChoirId }) {
     return (
       <div className="pt-6 pr-6 pb-6 text-center">
         <p className="mb-4 text-gray-700 text-sm sm:text-base">
-          Aún no hay ficha de información del coro. Créala para poder editar
-          sobre nosotros, normas y equipo.
+          {t("choirInfo.missingTitle")}
         </p>
         <button
           onClick={() => setShowCreateModal(true)}
           className="inline-flex items-center gap-2 px-4 py-2 rounded btn-brand text-sm sm:text-base"
         >
-          <PlusCircle size={18} /> Crear información del coro
+          <PlusCircle size={18} /> {t("choirInfo.create")}
         </button>
 
         <Dialog
@@ -283,7 +284,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
           <div className="fixed inset-0 flex items-center justify-center p-2 sm:p-4">
             <DialogPanel className="bg-white rounded-xl shadow-lg p-4 sm:p-6 w-full max-w-lg space-y-4 overflow-y-auto max-h-[90vh]">
               <DialogTitle className="text-lg font-semibold text-center sm:text-left">
-                Crear información del coro
+                {t("choirInfo.createTitle")}
               </DialogTitle>
 
               <div className="space-y-2">
@@ -311,13 +312,13 @@ export default function ChoirInfo({ choirId: propChoirId }) {
                   onClick={() => setShowCreateModal(false)}
                   className="px-4 py-2 border rounded bg-gray-200 hover:bg-gray-300 text-sm"
                 >
-                  Cancelar
+                  {t("choirInfo.cancel")}
                 </button>
                 <button
                   onClick={handleConfirmCreate}
                   className="px-4 py-2 rounded btn-brand text-sm"
                 >
-                  Crear
+                  {t("choirInfo.create")}
                 </button>
               </div>
             </DialogPanel>
@@ -330,7 +331,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
   if (!choirInfo && userRole !== "admin") {
     return (
       <p className="pt-6 pr-6 pb-6 text-center text-gray-600 text-sm sm:text-base">
-        No hay información disponible del coro aún.
+        {t("choirInfo.unavailable")}
       </p>
     );
   }
@@ -341,7 +342,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
     <div className="min-h-screen bg-white text-gray-800 pt-3 pr-3 pb-3 sm:pt-4 sm:pr-4 sm:pb-4 md:pt-8 md:pr-8 md:pb-8">
       <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h2 className="text-2xl sm:text-3xl font-bold text-center sm:text-left w-full sm:w-auto">
-          Información del Coro
+          {t("choirInfo.title")}
         </h2>
 
         {canEdit && activeTab !== "members" && (
@@ -352,11 +353,11 @@ export default function ChoirInfo({ choirId: propChoirId }) {
           >
             {isEditing ? (
               <>
-                <Save size={16} /> {saving ? "Guardando..." : "Guardar"}
+                <Save size={16} /> {saving ? t("choirInfo.saving") : t("choirInfo.save")}
               </>
             ) : (
               <>
-                <Pencil size={16} /> Editar
+                <Pencil size={16} /> {t("choirInfo.edit")}
               </>
             )}
           </button>
@@ -365,10 +366,10 @@ export default function ChoirInfo({ choirId: propChoirId }) {
 
       <div className="mb-4 flex flex-wrap gap-2 justify-center sm:justify-start">
         {[
-          { value: "about", label: "Sobre Nosotros" },
-          { value: "members", label: "Miembros" },
-          { value: "rules", label: "Normas y Reglamento" },
-          { value: "board", label: "Equipo Administrativo" },
+          { value: "about", label: t("choirInfo.about") },
+          { value: "members", label: t("choirInfo.members") },
+          { value: "rules", label: t("choirInfo.rules") },
+          { value: "board", label: t("choirInfo.board") },
         ].map((tab) => (
           <button
             key={tab.value}
@@ -385,7 +386,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
       {activeTab === "members" && (
         <div>
           {members.length === 0 ? (
-            <p className="text-sm text-gray-600">Aún no hay miembros.</p>
+            <p className="text-sm text-gray-600">{t("choirInfo.noMembers")}</p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
               {members.map((member) => {
@@ -404,16 +405,16 @@ export default function ChoirInfo({ choirId: propChoirId }) {
                       />
                     ) : (
                       <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-100 text-sm font-medium text-gray-500">
-                        {memberName(member).slice(0, 1).toUpperCase()}
+                        {memberName(member, t("choirInfo.memberFallback")).slice(0, 1).toUpperCase()}
                       </div>
                     )}
                     <div className="min-w-0">
                       <p className="font-medium text-sm text-gray-900 truncate">
-                        {memberName(member)}
+                        {memberName(member, t("choirInfo.memberFallback"))}
                       </p>
-                      {voiceLabel(member.cuerda) && (
+                      {voiceLabel(member.cuerda, t) && (
                         <p className="text-xs text-gray-500">
-                          {voiceLabel(member.cuerda)}
+                          {voiceLabel(member.cuerda, t)}
                         </p>
                       )}
                       {member.sobre_mi?.trim() && (
@@ -429,7 +430,9 @@ export default function ChoirInfo({ choirId: propChoirId }) {
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-gray-600 hover:text-gray-900"
-                              aria-label={`Instagram de ${memberName(member)}`}
+                              aria-label={t("choirInfo.instagramOf", {
+                                name: memberName(member, t("choirInfo.memberFallback")),
+                              })}
                             >
                               <Instagram className="h-4 w-4" />
                             </a>
@@ -440,7 +443,9 @@ export default function ChoirInfo({ choirId: propChoirId }) {
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-gray-600 hover:text-gray-900"
-                              aria-label={`Facebook de ${memberName(member)}`}
+                              aria-label={t("choirInfo.facebookOf", {
+                                name: memberName(member, t("choirInfo.memberFallback")),
+                              })}
                             >
                               <Facebook className="h-4 w-4" />
                             </a>
@@ -463,74 +468,58 @@ export default function ChoirInfo({ choirId: propChoirId }) {
               <>
                 <input
                   className="w-full font-semibold text-lg sm:text-xl mb-2 border-b"
-                  value={choirInfo.name || ""}
-                  onChange={(e) =>
-                    setChoirInfo({ ...choirInfo, name: e.target.value })
-                  }
+                  value={view.name || ""}
+                  onChange={(e) => setField("name", e.target.value)}
                 />
                 <input
                   className="w-full text-sm text-gray-500 border-b"
-                  value={choirInfo.founded || ""}
-                  onChange={(e) =>
-                    setChoirInfo({ ...choirInfo, founded: e.target.value })
-                  }
+                  value={view.founded || ""}
+                  onChange={(e) => setField("founded", e.target.value)}
                 />
                 <textarea
                   className="w-full mt-2 border rounded p-2 text-sm sm:text-base"
                   rows="4"
-                  value={choirInfo.description || ""}
-                  onChange={(e) =>
-                    setChoirInfo({ ...choirInfo, description: e.target.value })
-                  }
+                  value={view.description || ""}
+                  onChange={(e) => setField("description", e.target.value)}
                 />
               </>
             ) : (
               <>
                 <h3 className="text-lg sm:text-xl font-semibold">
-                  {choirInfo.name}
+                  {view.name}
                 </h3>
                 <p className="text-sm text-gray-500">
-                  Fundado en {choirInfo.founded}
+                  {t("choirInfo.founded", { year: view.founded })}
                 </p>
                 <p className="mt-2 text-sm sm:text-base whitespace-pre-wrap">
-                  {choirInfo.description}
+                  {view.description}
                 </p>
               </>
             )}
           </div>
 
           <div className="border p-3 sm:p-4 rounded">
-            <h4 className="text-lg font-semibold mb-2">Director</h4>
+            <h4 className="text-lg font-semibold mb-2">{t("choirInfo.director")}</h4>
             <div className="w-full text-sm sm:text-base">
               {isEditing && canEdit ? (
                 <>
                   <input
                     className="font-medium border-b w-full"
-                    value={choirInfo.director_name || ""}
-                    onChange={(e) =>
-                      setChoirInfo({
-                        ...choirInfo,
-                        director_name: e.target.value,
-                      })
-                    }
+                    value={view.director_name || ""}
+                    onChange={(e) => setField("director_name", e.target.value)}
                   />
                   <textarea
                     className="text-sm text-gray-600 mt-2 border rounded p-2 w-full"
                     rows="3"
-                    value={choirInfo.director_bio || ""}
-                    onChange={(e) =>
-                      setChoirInfo({
-                        ...choirInfo,
-                        director_bio: e.target.value,
-                      })
-                    }
+                    value={view.director_bio || ""}
+                    onChange={(e) => setField("director_bio", e.target.value)}
                   />
                 </>
               ) : (
                 <>
-                  <p className="font-medium">{choirInfo.director_name}</p>
+                  <p className="font-medium">{view.director_name}</p>
                   <p className="text-sm text-gray-600 mt-2 whitespace-pre-wrap">
-                    {choirInfo.director_bio}
+                    {view.director_bio}
                   </p>
                 </>
               )}
@@ -538,65 +527,48 @@ export default function ChoirInfo({ choirId: propChoirId }) {
           </div>
 
           <div className="border p-3 sm:p-4 rounded text-sm sm:text-base">
-            <h4 className="text-lg font-semibold mb-2">Ensayos</h4>
+            <h4 className="text-lg font-semibold mb-2">{t("choirInfo.rehearsals")}</h4>
             {isEditing && canEdit ? (
               <>
                 <input
                   className="border-b w-full mb-2"
-                  placeholder="Días"
-                  value={choirInfo.rehearsal_day || ""}
-                  onChange={(e) =>
-                    setChoirInfo({ ...choirInfo, rehearsal_day: e.target.value })
-                  }
+                  placeholder={t("choirInfo.days")}
+                  value={view.rehearsal_day || ""}
+                  onChange={(e) => setField("rehearsal_day", e.target.value)}
                 />
                 <input
                   className="border-b w-full mb-2"
-                  placeholder="Hora"
-                  value={choirInfo.rehearsal_time || ""}
-                  onChange={(e) =>
-                    setChoirInfo({
-                      ...choirInfo,
-                      rehearsal_time: e.target.value,
-                    })
-                  }
+                  placeholder={t("choirInfo.time")}
+                  value={view.rehearsal_time || ""}
+                  onChange={(e) => setField("rehearsal_time", e.target.value)}
                 />
                 <input
                   className="border-b w-full mb-2"
-                  placeholder="Lugar"
-                  value={choirInfo.rehearsal_location || ""}
-                  onChange={(e) =>
-                    setChoirInfo({
-                      ...choirInfo,
-                      rehearsal_location: e.target.value,
-                    })
-                  }
+                  placeholder={t("choirInfo.place")}
+                  value={view.rehearsal_location || ""}
+                  onChange={(e) => setField("rehearsal_location", e.target.value)}
                 />
                 <textarea
                   className="border rounded p-2 w-full"
                   rows="2"
-                  placeholder="Dirección"
-                  value={choirInfo.rehearsal_address || ""}
-                  onChange={(e) =>
-                    setChoirInfo({
-                      ...choirInfo,
-                      rehearsal_address: e.target.value,
-                    })
-                  }
+                  placeholder={t("choirInfo.address")}
+                  value={view.rehearsal_address || ""}
+                  onChange={(e) => setField("rehearsal_address", e.target.value)}
                 />
               </>
             ) : (
               <>
                 <p>
-                  <span className="font-medium">Horario:</span>{" "}
-                  {choirInfo.rehearsal_day}, {choirInfo.rehearsal_time}
+                  <span className="font-medium">{t("choirInfo.schedule")}</span>{" "}
+                  {view.rehearsal_day}, {view.rehearsal_time}
                 </p>
                 <p>
-                  <span className="font-medium">Ubicación:</span>{" "}
-                  {choirInfo.rehearsal_location}
+                  <span className="font-medium">{t("choirInfo.location")}</span>{" "}
+                  {view.rehearsal_location}
                 </p>
-                <p className="text-sm text-gray-600">
-                  {choirInfo.rehearsal_address}
-                </p>
+                {view.rehearsal_address ? (
+                  <p className="text-sm text-gray-600">{view.rehearsal_address}</p>
+                ) : null}
               </>
             )}
           </div>
@@ -605,44 +577,40 @@ export default function ChoirInfo({ choirId: propChoirId }) {
 
       {activeTab === "rules" && (
         <div className="border p-3 sm:p-4 rounded text-sm sm:text-base">
-          <h3 className="text-xl font-semibold mb-3">
-            Normas y Reglamento del Coro
-          </h3>
+          <h3 className="text-xl font-semibold mb-3">{t("choirInfo.rulesTitle")}</h3>
           {isEditing && canEdit ? (
             <textarea
               className="border rounded p-3 w-full min-h-[280px] leading-relaxed"
-              placeholder="Escribe aquí el reglamento completo..."
-              value={normas}
-              onChange={(e) => setNormas(e.target.value)}
+              placeholder={t("choirInfo.rulesPlaceholder")}
+              value={view.normas || ""}
+              onChange={(e) => setField("normas", e.target.value)}
             />
-          ) : normas ? (
+          ) : view.normas ? (
             <div className="whitespace-pre-wrap text-gray-700 leading-relaxed">
-              {normas}
+              {view.normas}
             </div>
           ) : (
-            <p className="text-gray-500">Aún no hay normas publicadas.</p>
+            <p className="text-gray-500">{t("choirInfo.noRules")}</p>
           )}
         </div>
       )}
 
       {activeTab === "board" && (
         <div className="border p-3 sm:p-4 rounded text-sm sm:text-base">
-          <h3 className="text-xl font-semibold mb-3">Equipo Administrativo</h3>
+          <h3 className="text-xl font-semibold mb-3">{t("choirInfo.boardTitle")}</h3>
           {isEditing && canEdit ? (
             <textarea
               className="border rounded p-3 w-full min-h-[280px] leading-relaxed"
-              placeholder="Escribe aquí el equipo administrativo..."
-              value={equipo}
-              onChange={(e) => setEquipo(e.target.value)}
+              placeholder={t("choirInfo.boardPlaceholder")}
+              value={view.equipo || ""}
+              onChange={(e) => setField("equipo", e.target.value)}
             />
-          ) : equipo ? (
+          ) : view.equipo ? (
             <div className="whitespace-pre-wrap text-gray-700 leading-relaxed">
-              {equipo}
+              {view.equipo}
             </div>
           ) : (
-            <p className="text-gray-500">
-              Aún no hay información del equipo administrativo.
-            </p>
+            <p className="text-gray-500">{t("choirInfo.noBoard")}</p>
           )}
         </div>
       )}

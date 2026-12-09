@@ -1,5 +1,7 @@
 import { applyChoirIntent } from "./choirIntent";
 
+export const PASSWORD_RECOVERY_KEY = "coraxalia_password_recovery";
+
 export function getAuthRedirectUrl(path = "/auth/callback") {
   const origin = window.location.origin;
   return `${origin}${path.startsWith("/") ? path : `/${path}`}`;

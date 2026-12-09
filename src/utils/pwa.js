@@ -54,7 +54,7 @@ export function captureInstallPromptEarly() {
   });
 }
 
-const SHELL_CACHE = "coraxalia-shell-v5";
+const SHELL_CACHE = "coraxalia-shell-v6";
 
 /** Keep the page files on the device so an offline reload can open again. */
 export async function warmAppShell() {
@@ -224,6 +224,14 @@ async function cacheChoirIcons(logoUrl, name, themeColor) {
   }
 }
 
+/** Home-screen label: Notae-Coraxalia, Notae-lala, and so on. */
+export function installedAppName(choirName) {
+  const choir = String(choirName || "").trim();
+  if (!choir) return "Notae";
+  if (/^notae\b/i.test(choir)) return choir;
+  return `Notae-${choir}`;
+}
+
 /**
  * Choir app tab + install icon.
  * The manifest stays a real /manifest.json (blob manifests break install on Android).
@@ -237,12 +245,13 @@ export async function applyChoirManifest({
 } = {}) {
   if (typeof window === "undefined" || typeof document === "undefined") return;
 
-  document.title = name;
+  const label = installedAppName(name);
+  document.title = label;
   setMeta("theme-color", themeColor);
-  setMeta("apple-mobile-web-app-title", name);
+  setMeta("apple-mobile-web-app-title", label);
 
   try {
-    await cacheChoirIcons(logoUrl, name, themeColor);
+    await cacheChoirIcons(logoUrl, label, themeColor);
   } catch (err) {
     console.warn("Could not prepare choir icon:", err);
   }

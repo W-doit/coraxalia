@@ -34,6 +34,7 @@ import { fetchChoirBrand } from "../../utils/choirBrand";
 import { DATA_REFRESH_EVENT } from "../../utils/offlineData";
 import { syncAppData } from "../../utils/syncAppData";
 import ConnectionStatus from "./components/ConnectionStatus";
+import AppNotices from "./components/AppNotices";
 import LanguageSwitch from "./components/LanguageSwitch";
 
 export default function AdminDashboard() {
@@ -327,6 +328,12 @@ export default function AdminDashboard() {
 
       {/* Main content */}
       <div className="min-w-0 flex-1 overflow-auto bg-gray-50 pl-3">
+        <AppNotices
+          activeSection={activeComponent}
+          onOpenProfile={() => setActiveComponent("profile")}
+          onOpenConcerts={() => setActiveComponent("concerts")}
+          onOpenScores={() => setActiveComponent("repertoire")}
+        />
         {renderActiveComponent()}
       </div>
     </div>

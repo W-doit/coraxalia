@@ -10,6 +10,8 @@ import {
 } from "../../utils/choirIntent";
 import {
   ensureUserProfile,
+  getAuthRedirectUrl,
+  PASSWORD_RECOVERY_KEY,
   resolvePostLoginRoute,
 } from "../../utils/auth";
 
@@ -25,6 +27,7 @@ function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
 
   const intent = getChoirIntent();
   const choirName =
@@ -48,7 +51,7 @@ function Login() {
     setLoading(true);
 
     const { data, error } = await supabase.auth.signInWithPassword({
-      email,
+      email: email.trim(),
       password,
     });
 
@@ -57,6 +60,9 @@ function Login() {
       const needsConfirm =
         /email not confirmed/i.test(error.message) ||
         error.code === "email_not_confirmed";
+      const invalidCredentials =
+        error.code === "invalid_credentials" ||
+        /invalid login credentials/i.test(error.message || "");
 
       Swal.fire({
         icon: needsConfirm ? "info" : "error",
@@ -65,11 +71,14 @@ function Login() {
           : t("login.errorTitle"),
         text: needsConfirm
           ? t("login.emailNotConfirmedText")
-          : error.message,
+          : invalidCredentials
+            ? t("login.invalidCredentials")
+            : error.message,
       });
       return;
     }
 
+    sessionStorage.removeItem(PASSWORD_RECOVERY_KEY);
     await routeAfterLogin(data.user);
     setLoading(false);
 
@@ -79,6 +88,40 @@ function Login() {
       showConfirmButton: false,
       timer: 1500,
     });
+  };
+
+  const handleForgot = async () => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      Swal.fire({
+        icon: "info",
+        title: t("login.forgotNeedEmailTitle"),
+        text: t("login.forgotNeedEmailText"),
+      });
+      return;
+    }
+
+    setLoading(true);
+    sessionStorage.setItem(PASSWORD_RECOVERY_KEY, "1");
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+      redirectTo: getAuthRedirectUrl("/auth/callback"),
+    });
+    setLoading(false);
+
+    if (error) {
+      sessionStorage.removeItem(PASSWORD_RECOVERY_KEY);
+      const rateLimited =
+        error.code === "over_email_send_rate_limit" ||
+        /rate limit/i.test(error.message || "");
+      Swal.fire({
+        icon: "error",
+        title: t("login.errorTitle"),
+        text: rateLimited ? t("login.resetRateLimit") : error.message,
+      });
+      return;
+    }
+
+    setResetSent(true);
   };
 
   const registerLink = choirName && role
@@ -149,6 +192,17 @@ function Login() {
                 )}
               </button>
             </div>
+            <button
+              type="button"
+              onClick={handleForgot}
+              disabled={loading}
+              className="mt-2 text-sm text-orange-600 hover:underline disabled:opacity-60"
+            >
+              {t("login.forgot")}
+            </button>
+            {resetSent && (
+              <p className="mt-2 text-sm text-gray-600">{t("login.resetSent")}</p>
+            )}
           </div>
           <button
             type="submit"

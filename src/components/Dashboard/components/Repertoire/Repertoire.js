@@ -33,6 +33,7 @@ import {
   listPieces,
   seedCatalogPieces,
 } from "../../../../utils/repertoireStore";
+import { rememberOwnAlert } from "../../../../utils/choirAlerts";
 
 const CATEGORIES = ["Navidad", "Sacro", "No Sacro"];
 const VIEWER_KEY = "coraxalia_score_viewer";
@@ -265,6 +266,8 @@ export default function Repertorio({ isAdmin = false }) {
       composer: newPiece.composer.trim(),
       drive_file_url: newPiece.drive_file_url.trim(),
     });
+    if (piece?.id) rememberOwnAlert("pieces", piece.id);
+    rememberOwnAlert("pieces", newPiece.title.trim());
 
     setShowModal(false);
     setNewPiece({

@@ -51,6 +51,13 @@ async function downloadLatest(supabase) {
       .eq("id", userId)
       .single()
   );
+  await read(
+    supabase
+      .from("users")
+      .select("nombre, cuerda, fecha_nacimiento, localidad, image_url, role, choir_id")
+      .eq("id", userId)
+      .single()
+  );
   await read(supabase.from("users").select("*").eq("id", userId).single());
   await read(
     supabase.from("users").select("choir_id, role, id").eq("id", userId).maybeSingle()
@@ -154,6 +161,36 @@ async function downloadLatest(supabase) {
       .select("*")
       .eq("choir_id", choirId)
       .order("date", { ascending: true })
+  );
+  await read(
+    supabase
+      .from("concerts")
+      .select("id, title, date, is_cancelled")
+      .eq("choir_id", choirId)
+      .order("date", { ascending: true })
+  );
+  await read(
+    supabase
+      .from("concert_attendance")
+      .select("concert_id, attending")
+      .eq("user_id", userId)
+  );
+  await read(
+    supabase
+      .from("repertoire_pieces")
+      .select("id, title, created_by, created_at")
+      .eq("choir_id", choirId)
+      .order("created_at", { ascending: false })
+  );
+  await read(
+    supabase
+      .from("concerts")
+      .select("id, title, date, created_at, is_cancelled")
+      .eq("choir_id", choirId)
+      .order("created_at", { ascending: false })
+  );
+  await read(
+    supabase.from("users").select("choir_id, role").eq("id", userId).maybeSingle()
   );
   const concertIds = (concerts?.data || []).map((row) => row.id).filter(isUuid);
   if (concertIds.length) {

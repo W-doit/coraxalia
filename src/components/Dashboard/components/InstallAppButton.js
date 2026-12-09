@@ -5,6 +5,8 @@ import {
   MoreVertical,
 } from "lucide-react";
 import usePwaInstall from "../../../hooks/usePwaInstall";
+import { installedAppName } from "../../../utils/pwa";
+import { requestAlertPermission } from "../../../utils/choirAlerts";
 
 export default function InstallAppButton({
   choirName = "Coraxalia",
@@ -21,13 +23,15 @@ export default function InstallAppButton({
     dismissManualHelp,
   } = usePwaInstall();
 
+  const appName = installedAppName(choirName);
+
   if (installed) {
     return (
       <div
         className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-white/15 text-white text-sm ${
           collapsed ? "justify-center" : "justify-start"
         }`}
-        title={`${choirName} ya está instalada`}
+        title={`${appName} ya está instalada`}
       >
         <CheckIcon size={18} className="shrink-0" />
         {!collapsed && <span>App instalada</span>}
@@ -36,20 +40,21 @@ export default function InstallAppButton({
   }
 
   const label = canInstall
-    ? `Instalar ${choirName}`
+    ? `Instalar ${appName}`
     : needsManualHelp
       ? `Cómo instalar`
-      : `Instalar ${choirName}`;
+      : `Instalar ${appName}`;
 
-  const androidHelp = `Para instalar ${choirName} en Android (Chrome):\n\n1. Toca el menú ⋮ arriba a la derecha\n2. Elige “Instalar app” o “Añadir a la pantalla de inicio”\n3. Confirma\n\nSi no ves esa opción, abre la web en Chrome (no el navegador del fabricante).`;
+  const androidHelp = `Para instalar ${appName} en Android (Chrome):\n\n1. Toca el menú ⋮ arriba a la derecha\n2. Elige “Instalar app” o “Añadir a la pantalla de inicio”\n3. Confirma\n\nSi no ves esa opción, abre la web en Chrome (no el navegador del fabricante).`;
 
   const onInstallClick = async () => {
+    requestAlertPermission();
     const accepted = await promptInstall();
     if (accepted) return;
     if (collapsed) {
       if (isIos) {
         window.alert(
-          `Para instalar ${choirName} en iPad/iPhone:\n\n1. Toca Compartir\n2. “Añadir a pantalla de inicio”\n3. Confirma Añadir`
+          `Para instalar ${appName} en iPad/iPhone:\n\n1. Toca Compartir\n2. “Añadir a pantalla de inicio”\n3. Confirma Añadir`
         );
       } else {
         window.alert(androidHelp);

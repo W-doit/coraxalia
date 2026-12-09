@@ -9,6 +9,7 @@ import {
   getChoirIntent,
   setChoirIntent,
 } from "../../utils/choirIntent";
+import { resolvePostLoginRoute } from "../../utils/auth";
 function Register() {
   const { t } = useTranslation();
   const [username, setUsername] = useState("");
@@ -33,8 +34,9 @@ function Register() {
     e.preventDefault();
     setLoading(true);
 
+    const cleanEmail = email.trim();
     const { data, error: signUpError } = await supabase.auth.signUp({
-      email,
+      email: cleanEmail,
       password,
       options: {
         data: { username },
@@ -54,19 +56,42 @@ function Register() {
 
     const user = data?.user;
     const hasSession = Boolean(data?.session);
+    const createdAt = Date.parse(user?.created_at || "");
+    const reusedAccount =
+      Number.isFinite(createdAt) && Date.now() - createdAt > 2 * 60 * 1000;
+    const alreadyRegistered =
+      reusedAccount || (Array.isArray(user?.identities) && user.identities.length === 0);
+
+    // A second registration does not replace the password saved on the first attempt.
+    if (alreadyRegistered) {
+      if (hasSession) await supabase.auth.signOut();
+      setLoading(false);
+      await Swal.fire({
+        icon: "warning",
+        title: t("register.existingAccountTitle"),
+        text: t("register.existingAccountText"),
+        confirmButtonText: t("register.goToLogin"),
+        allowOutsideClick: false,
+        customClass: { confirmButton: "my-swal-btn" },
+      });
+      const loginQuery =
+        choirName && role
+          ? `?choir=${encodeURIComponent(choirName)}&role=${role}`
+          : "";
+      navigate(`/login${loginQuery}`, { state: { email: cleanEmail }, replace: true });
+      return;
+    }
 
     // If email confirmation is off and we already have a session, create the profile now.
     if (user && hasSession) {
       await supabase.from("users").insert([
-        { id: user.id, username, email, role: null, choir_id: null },
+        { id: user.id, username, email: cleanEmail, role: null, choir_id: null },
       ]);
       const applied = await applyChoirIntent(supabase, user.id);
+      const route = applied?.route || (await resolvePostLoginRoute(supabase, user.id));
       setLoading(false);
-
-      if (applied?.route) {
-        navigate(applied.route);
-        return;
-      }
+      navigate(route);
+      return;
     }
 
     setLoading(false);

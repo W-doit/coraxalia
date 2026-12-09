@@ -6,6 +6,7 @@ import ChooseChoir from './ChooseChoir/ChooseChoir'
 import CreateChoir from './CreateChoir/CreateChoir'
 import AppEntry from './AppEntry/AppEntry'
 import AuthCallback from './AuthCallback/AuthCallback'
+import ResetPassword from './ResetPassword/ResetPassword'
 
 
 export{
@@ -16,5 +17,6 @@ JoinChoir,
 ChooseChoir,
 CreateChoir,
 AppEntry,
-AuthCallback
+AuthCallback,
+ResetPassword
 }

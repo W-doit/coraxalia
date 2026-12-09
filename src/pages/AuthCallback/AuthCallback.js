@@ -2,7 +2,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { supabase } from "../../supabase/client";
-import { ensureUserProfile, resolvePostLoginRoute } from "../../utils/auth";
+import {
+  ensureUserProfile,
+  PASSWORD_RECOVERY_KEY,
+  resolvePostLoginRoute,
+} from "../../utils/auth";
 
 export default function AuthCallback() {
   const { t } = useTranslation();
@@ -16,6 +20,17 @@ export default function AuthCallback() {
 
     const finish = async (session) => {
       if (handled.current || cancelled) return;
+
+      const recovery =
+        sessionStorage.getItem(PASSWORD_RECOVERY_KEY) === "1" &&
+        new URLSearchParams(window.location.search).has("code");
+      if (recovery && session?.user) {
+        handled.current = true;
+        sessionStorage.removeItem(PASSWORD_RECOVERY_KEY);
+        navigate("/reset-password", { replace: true });
+        return;
+      }
+
       handled.current = true;
 
       if (!session?.user) {
@@ -32,6 +47,13 @@ export default function AuthCallback() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        if (handled.current || cancelled) return;
+        handled.current = true;
+        sessionStorage.removeItem(PASSWORD_RECOVERY_KEY);
+        navigate("/reset-password", { replace: true });
+        return;
+      }
       if (event === "SIGNED_IN" && session) {
         finish(session);
       }

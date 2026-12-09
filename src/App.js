@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Login, Register, Home, JoinChoir, ChooseChoir, CreateChoir, AppEntry, AuthCallback } from "./pages";
+import { Login, Register, Home, JoinChoir, ChooseChoir, CreateChoir, AppEntry, AuthCallback, ResetPassword } from "./pages";
 import AdminDashboard from "./components/Dashboard/AdminDashboard";
 import MemberDashboard from "./components/Dashboard/MemberDashboard";
 import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
@@ -27,6 +27,7 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/auth/callback" element={<AuthCallback />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/join-choir" element={<JoinChoir />} />
         <Route path="/choose-choir" element={<ChooseChoir />} />
         <Route path="/create-choir" element={<CreateChoir />} />
