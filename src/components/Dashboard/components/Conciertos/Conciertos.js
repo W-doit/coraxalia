@@ -14,6 +14,7 @@ import {
   events as scheduleEvents,
   isCurrentOrUpcoming,
 } from "../../../../data/coraxaliaSchedule";
+import { rememberOwnAlert } from "../../../../utils/choirAlerts";
 import {
   CORAXALIA_ROSTER,
   buildAttendanceSeating,
@@ -37,6 +38,16 @@ const scheduleAsConcerts = () =>
     churchNote: evt.churchNote || "",
     churchSongs: evt.churchSongs || [],
   }));
+
+function withScheduleDetails(concert) {
+  const evt = scheduleEvents.find((item) => sameConcertTitleDate(item, concert));
+  if (!evt) return concert;
+  return {
+    ...concert,
+    date: evt.date || concert.date,
+    description: evt.description || concert.description,
+  };
+}
 
 function withChurchSongs(concert) {
   const evt = scheduleEvents.find((item) => sameConcertTitleDate(item, concert));
@@ -139,7 +150,7 @@ export default function Conciertos() {
 
       const { data: existing } = await supabase
         .from("concerts")
-        .select("id, title, date, repertoire")
+        .select("id, title, date, description, repertoire")
         .eq("choir_id", choirId);
 
       for (const evt of scheduleEvents) {
@@ -148,11 +159,21 @@ export default function Conciertos() {
         );
         const nextRep = JSON.stringify(evt.repertoire || []);
         if (already) {
+          const patch = {};
           if ((evt.repertoire || []).length && (already.repertoire || "[]") !== nextRep) {
-            await supabase
-              .from("concerts")
-              .update({ repertoire: nextRep })
-              .eq("id", already.id);
+            patch.repertoire = nextRep;
+          }
+          if (
+            evt.date &&
+            new Date(already.date).getTime() !== new Date(evt.date).getTime()
+          ) {
+            patch.date = evt.date;
+          }
+          if ((evt.description || "") !== (already.description || "")) {
+            patch.description = evt.description || "";
+          }
+          if (Object.keys(patch).length) {
+            await supabase.from("concerts").update(patch).eq("id", already.id);
           }
           continue;
         }
@@ -212,7 +233,7 @@ export default function Conciertos() {
     if (error) console.error("Error fetching concerts:", error);
 
     if (!error && data?.length) {
-      setConcerts(data.map(withChurchSongs));
+      setConcerts(data.map((concert) => withChurchSongs(withScheduleDetails(concert))));
     } else {
       setConcerts(scheduleAsConcerts());
     }
@@ -385,6 +406,7 @@ export default function Conciertos() {
     }
 
     writeLocalRsvp(user.id, concertId, attending);
+    window.dispatchEvent(new Event("attendance-updated"));
 
     const dbId = await resolveDbConcertId(concertId);
     const key = dbId || concertId;
@@ -478,6 +500,7 @@ export default function Conciertos() {
     ]);
 
     if (!error) {
+      rememberOwnAlert("concerts", newConcert.title);
       setNewConcert({
         title: "",
         description: "",

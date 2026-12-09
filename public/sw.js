@@ -1,5 +1,5 @@
 /* Coraxalia PWA service worker — Netlify / HTTPS */
-const CACHE = "coraxalia-shell-v5";
+const CACHE = "coraxalia-shell-v6";
 const ICON_CACHE = "choir-icons-v1";
 const SCORE_CACHE = "coraxalia-scores-v1";
 const CHOIR_ICONS = ["/choir-icon-192.png", "/choir-icon-512.png"];
@@ -131,6 +131,18 @@ async function serveNavigation(request) {
     return serveAppShell();
   }
 }
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = event.notification.data?.url || "/app";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const open = clients.find((client) => client.url.startsWith(self.location.origin));
+      if (open) return open.focus();
+      return self.clients.openWindow(target);
+    })
+  );
+});
 
 async function serveStatic(request) {
   const cache = await caches.open(CACHE);

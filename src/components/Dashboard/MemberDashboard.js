@@ -31,6 +31,7 @@ import { DATA_REFRESH_EVENT } from "../../utils/offlineData";
 import { syncAppData } from "../../utils/syncAppData";
 import ConnectionStatus from "./components/ConnectionStatus";
 import LanguageSwitch from "./components/LanguageSwitch";
+import AppNotices from "./components/AppNotices";
 
 function MemberDashboard({ user: initialUser }) {
   const { t } = useTranslation();
@@ -275,6 +276,12 @@ function MemberDashboard({ user: initialUser }) {
 
       {/* Content Area */}
       <main className="min-w-0 flex-1 overflow-auto bg-white pl-3 text-gray-800">
+        <AppNotices
+          activeSection={activeSection}
+          onOpenProfile={() => setActiveSection("perfil")}
+          onOpenConcerts={() => setActiveSection("conciertos")}
+          onOpenScores={() => setActiveSection("repertorio")}
+        />
         <SectionContent />
       </main>
     </div>

@@ -162,12 +162,11 @@ export const events = [
   {
     id: "evt-2026-12-17",
     title: "Concierto Algarrobo y cena de Navidad",
-    date: "2026-12-17T12:00:00+01:00",
+    date: "2026-12-17T17:00:00+01:00",
     venue: "Algarrobo",
     address: "Algarrobo",
-    description: "Jueves 17 · concierto y merecidísima cena de Navidad",
+    description: "Jueves 17 · 17:00 h · concierto y merecidísima cena de Navidad",
     repertoire: [],
-    hasTime: false,
   },
 ];
 

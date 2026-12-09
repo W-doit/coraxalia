@@ -1,8 +1,8 @@
 {
   "id": "/app",
-  "short_name": "Coraxalia",
-  "name": "Coraxalia",
-  "description": "App del coro Coraxalia: ensayos, conciertos y repertorio",
+  "short_name": "Notae",
+  "name": "Notae",
+  "description": "Notae, the app for your choir",
   "icons": [
     {
       "src": "/choir-icon-192.png?v=3",
