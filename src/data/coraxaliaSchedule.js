@@ -86,6 +86,19 @@ export const NERJA_CHURCH_SONGS = [
 export const NERJA_CHURCH_NOTE =
   "La iglesia canta estos villancicos. Podemos unirnos si queremos.";
 
+/** Sunday 13 at Tartessos: Algarrobo programme, with Hark the Herald first for the women. */
+export const TARTESSOS_REPERTOIRE = [
+  "Hark the Herald",
+  ...ALGARROBO_REPERTOIRE,
+];
+
+export const TARTESSOS_WOMEN_ONLY = ["Hark the Herald"];
+
+export function isWomenOnlyPiece(event, title) {
+  const list = event?.womenOnly || [];
+  return list.some((item) => samePiece(item, title));
+}
+
 /** Nerja first, then the Algarrobo carols that are not already in that set. */
 export const NERJA_AND_ALGARROBO_REPERTOIRE = [
   ...NERJA_REPERTOIRE,
@@ -157,7 +170,8 @@ export const events = [
     venue: "Tartessos",
     address: "La Cala del Moral",
     description: "Domingo 13 · 18:00 h",
-    repertoire: [],
+    repertoire: TARTESSOS_REPERTOIRE,
+    womenOnly: TARTESSOS_WOMEN_ONLY,
   },
   {
     id: "evt-2026-12-17",
