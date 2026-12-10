@@ -114,7 +114,12 @@ export default function Repertorio({ isAdmin = false }) {
         const score = findScore(label);
         const key = titleKey(score?.title || label);
         const found = pieces.find((piece) => titleKey(piece.title) === key);
-        const menuLabel = `${index + 1}. ${label}`;
+        const womenOnly = (programme.womenOnly || []).some(
+          (item) => titleKey(item) === titleKey(label)
+        );
+        const menuLabel = `${index + 1}. ${label}${
+          womenOnly ? " · solo mujeres" : ""
+        }`;
         if (found) return { ...found, menuLabel };
         if (!score?.scoreUrl) return null;
         return {

@@ -13,6 +13,7 @@ import "sweetalert2/dist/sweetalert2.min.css";
 import {
   events as scheduleEvents,
   isCurrentOrUpcoming,
+  isWomenOnlyPiece,
 } from "../../../../data/coraxaliaSchedule";
 import { rememberOwnAlert } from "../../../../utils/choirAlerts";
 import {
@@ -37,15 +38,22 @@ const scheduleAsConcerts = () =>
     fromSchedule: true,
     churchNote: evt.churchNote || "",
     churchSongs: evt.churchSongs || [],
+    womenOnly: evt.womenOnly || [],
   }));
 
 function withScheduleDetails(concert) {
   const evt = scheduleEvents.find((item) => sameConcertTitleDate(item, concert));
   if (!evt) return concert;
+  const repertoire =
+    Array.isArray(evt.repertoire) && evt.repertoire.length
+      ? JSON.stringify(evt.repertoire)
+      : concert.repertoire;
   return {
     ...concert,
     date: evt.date || concert.date,
     description: evt.description || concert.description,
+    repertoire,
+    womenOnly: evt.womenOnly || [],
   };
 }
 
@@ -689,6 +697,11 @@ export default function Conciertos() {
                                     >
                                       <span>•</span>
                                       <ScoreLink title={p} />
+                                      {isWomenOnlyPiece(concert, p) && (
+                                        <span className="text-xs text-gray-500">
+                                          solo mujeres
+                                        </span>
+                                      )}
                                     </li>
                                   )
                                 );

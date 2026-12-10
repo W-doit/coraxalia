@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Cake, CalendarDays, MapPin, Music, Users as UsersIcon } from "lucide-react";
 import {
+  isWomenOnlyPiece,
   nextEvent,
   nextRehearsal,
   upcomingEvents,
@@ -351,6 +352,9 @@ export default function Inicio() {
                           <li key={piece} className="flex items-center gap-1">
                             <span className="text-amber-700">•</span>
                             <ScoreLink title={piece} />
+                            {isWomenOnlyPiece(evt, piece) && (
+                              <span className="text-amber-700">solo mujeres</span>
+                            )}
                           </li>
                         ))}
                       </ul>
