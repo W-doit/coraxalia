@@ -41,11 +41,11 @@ export const CHOIR_SECTIONS = [
 ];
 
 const VIEW_W = 1100;
-const VIEW_H = 620;
+const VIEW_H = 720;
 const CX = VIEW_W / 2;
-const CY = VIEW_H - 40;
-const SEAT_R = 26;
-const INNER_RADIUS = 210;
+const CY = 640;
+const SEAT_R = 34;
+const INNER_RADIUS = 390;
 const ROW_GAP = 100;
 const ANGLE_PAD = 0.18;
 const SECTION_GAP = 0.08;
@@ -63,19 +63,112 @@ export function getInitials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-/** Front row = cuerda *1 (soprano1, tenor1…); back row = cuerda *2 */
-function allocateToTwoRows(items) {
+/**
+ * How many people stand in the front row.
+ * Bajos are 2 in front and 3 behind when there are 5; tenors are 1 and 2 when there are 3.
+ * A new singer is added and the rows are split again in that same proportion.
+ */
+function frontCount(count, frontShare, fullShare) {
+  if (count <= 1) return count;
+  const front = Math.ceil((count * frontShare) / fullShare);
+  return Math.min(count - 1, Math.max(1, front));
+}
+
+function personName(member) {
+  return String(member.name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function isNamed(member, token) {
+  const name = personName(member);
+  if (token === "bea") return name.includes("biobea") || name === "bea" || name.startsWith("bea ");
+  if (token === "ana") return name === "ana" || name.startsWith("ana ");
+  if (token === "maria") return name.startsWith("maria");
+  if (token === "antonio martin") return name.includes("antonio martin");
+  if (token === "pedro") return name.includes("pedro") || name.includes("bustos") || name.includes("pbustos");
+  if (token === "francisco") return name.includes("francisco") || name.includes("paco");
+  return name.includes(token);
+}
+
+function takeInOrder(items, plan) {
+  const used = new Set();
+  const ordered = [];
+  plan.forEach((token) => {
+    const found = items.find((member) => !used.has(member.id) && isNamed(member, token));
+    if (!found) return;
+    used.add(found.id);
+    ordered.push(found);
+  });
+  return { ordered, rest: items.filter((member) => !used.has(member.id)) };
+}
+
+/** Contraltos: voice 2 in front, voice 1 on the second row. */
+function rowsByVoice(items) {
+  const front = items.filter((m) => String(m.cuerda || "").endsWith("2"));
+  const back = items.filter((m) => !String(m.cuerda || "").endsWith("2"));
+  if (!front.length) return [back, []];
+  if (!back.length) return [front, []];
+  return [front, back];
+}
+
+/**
+ * Sopranos, from the outside toward the tenors.
+ * Front: Azucena, Ana, Maria, Bea, Corina, Pepi.
+ * Back: Celina, Pilar, Erna, Hana, Margaret, Lisette (Lisette stands next to the tenors).
+ */
+function allocateSopranos(items) {
+  const frontPlan = takeInOrder(items, [
+    "azucena",
+    "ana",
+    "maria",
+    "bea",
+    "corina",
+    "pepi",
+  ]);
+  const backPlan = takeInOrder(frontPlan.rest, [
+    "celina",
+    "pilar",
+    "erna",
+    "hana",
+    "margaret",
+    "lisette",
+  ]);
+  const frontExtras = [];
+  const backExtras = [];
+  backPlan.rest.forEach((member) => {
+    if (String(member.cuerda || "").endsWith("2")) frontExtras.push(member);
+    else backExtras.push(member);
+  });
+  return [
+    [...frontExtras, ...frontPlan.ordered],
+    [...backExtras, ...backPlan.ordered],
+  ];
+}
+
+/** One tenor in front (Francisco) and the others behind. */
+function allocateTenors(items) {
+  const frontPlan = takeInOrder(items, ["francisco"]);
+  const backPlan = takeInOrder(frontPlan.rest, ["antonio martin", "pedro"]);
+  if (!frontPlan.ordered.length) {
+    const front = frontCount(items.length, 1, 3);
+    return [items.slice(0, front), items.slice(front)];
+  }
+  return [frontPlan.ordered, [...backPlan.ordered, ...backPlan.rest]];
+}
+
+function allocateToTwoRows(items, sectionTitle) {
   if (!items.length) return [[], []];
-  const front = items.filter((m) => {
-    const c = String(m.cuerda || "");
-    return !c || c.endsWith("1");
-  });
-  const back = items.filter((m) => String(m.cuerda || "").endsWith("2"));
-  const rest = items.filter((m) => {
-    const c = String(m.cuerda || "");
-    return c && !c.endsWith("1") && !c.endsWith("2");
-  });
-  return [[...front, ...rest], back];
+  if (sectionTitle === "Sopranos") return allocateSopranos(items);
+  if (sectionTitle === "Contraltos") return rowsByVoice(items);
+  if (sectionTitle === "Bajos") {
+    const front = frontCount(items.length, 2, 5);
+    return [items.slice(0, front), items.slice(front)];
+  }
+  if (sectionTitle === "Tenores") return allocateTenors(items);
+  return [items, []];
 }
 
 function polar(cx, cy, radius, angle) {
@@ -95,9 +188,12 @@ function memberInSection(member, section) {
 function buildSeats(filteredMembers, attendanceByUserId, mode) {
   const seats = [];
   const labels = [];
+  const realMembers = filteredMembers.filter(
+    (member) => !(member.isPlaceholder ?? member.placeholder)
+  );
   const activeSections = CHOIR_SECTIONS.map((section) => ({
     ...section,
-    people: filteredMembers.filter((m) => memberInSection(m, section)),
+    people: realMembers.filter((m) => memberInSection(m, section)),
   })).filter((section) => section.people.length > 0);
 
   if (!activeSections.length) return { seats, labels };
@@ -123,7 +219,7 @@ function buildSeats(filteredMembers, attendanceByUserId, mode) {
       y: labelPos.y,
     });
 
-    const rows = allocateToTwoRows(section.people);
+    const rows = allocateToTwoRows(section.people, section.title);
     const edgePad = Math.min(0.1, sectionSpan * 0.16);
 
     rows.forEach((rowPeople, rowIndex) => {
@@ -177,6 +273,7 @@ function buildSeats(filteredMembers, attendanceByUserId, mode) {
  * @param {'distribution'|'attendance'} [props.mode]
  * @param {boolean} [props.compact]
  * @param {boolean} [props.showLegend]
+ * @param {(seat: {id:string,name:string,cuerda?:string}) => void} [props.onSeatClick]
  */
 export default function ChoirSemicircle({
   members = [],
@@ -184,6 +281,7 @@ export default function ChoirSemicircle({
   mode = "distribution",
   compact = false,
   showLegend = true,
+  onSeatClick,
 }) {
   const { seats, labels } = useMemo(
     () => buildSeats(members, attendanceByUserId, mode),
@@ -192,7 +290,7 @@ export default function ChoirSemicircle({
 
   const goingCount = seats.filter((s) => s.going).length;
   // Crop empty top/side space when compact (concert cards)
-  const viewBox = compact ? "60 150 980 450" : `0 0 ${VIEW_W} ${VIEW_H}`;
+  const viewBox = compact ? "20 20 1060 690" : `0 0 ${VIEW_W} ${VIEW_H}`;
 
   return (
     <div className={`w-full overflow-x-auto ${compact ? "-mx-0.5" : ""}`}>
@@ -230,18 +328,6 @@ export default function ChoirSemicircle({
           />
         ))}
 
-        <circle cx={CX} cy={CY - 8} r={10} fill="var(--brand)" opacity="0.9" />
-        <text
-          x={CX}
-          y={CY + 28}
-          textAnchor="middle"
-          className="fill-slate-500"
-          fontSize="13"
-          fontWeight="600"
-        >
-          Director/a
-        </text>
-
         {labels.map((label) => (
           <text
             key={label.key}
@@ -257,7 +343,24 @@ export default function ChoirSemicircle({
         ))}
 
         {seats.map((seat) => (
-          <g key={seat.id} transform={`translate(${seat.x}, ${seat.y})`}>
+          <g
+            key={seat.id}
+            transform={`translate(${seat.x}, ${seat.y})`}
+            className={onSeatClick ? "cursor-pointer" : undefined}
+            role={onSeatClick ? "button" : undefined}
+            tabIndex={onSeatClick ? 0 : undefined}
+            onClick={onSeatClick ? () => onSeatClick(seat) : undefined}
+            onKeyDown={
+              onSeatClick
+                ? (event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onSeatClick(seat);
+                    }
+                  }
+                : undefined
+            }
+          >
             <title>
               {seat.isPlaceholder ? `Plaza libre · ${seat.name}` : seat.name}
               {seat.cuerda && CUERDA_LABELS[seat.cuerda]
@@ -291,7 +394,7 @@ export default function ChoirSemicircle({
               textAnchor="middle"
               dominantBaseline="central"
               fill="#fff"
-              fontSize="13"
+              fontSize="16"
               fontWeight="700"
               letterSpacing="0.5"
               opacity={seat.isPlaceholder && !seat.going ? 0.85 : 1}
@@ -330,21 +433,28 @@ export default function ChoirSemicircle({
         >
           <div className="flex items-center gap-1.5">
             <span
-              className="inline-block h-2.5 w-2.5 rounded-full opacity-55"
-              style={{ backgroundColor: GREY }}
+              className="inline-block h-3 w-3 rounded-full"
+              style={{
+                background: `conic-gradient(${CHOIR_SECTIONS.filter(
+                  (section) => !section.matchUnset
+                )
+                  .map(
+                    (section, index, list) =>
+                      `${section.color} ${(index / list.length) * 100}% ${
+                        ((index + 1) / list.length) * 100
+                      }%`
+                  )
+                  .join(", ")})`,
+              }}
             />
-            <span>Plaza libre</span>
+            <span>Voy ({goingCount})</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span
-              className="inline-block h-2.5 w-2.5 rounded-full"
+              className="inline-block h-3 w-3 rounded-full"
               style={{ backgroundColor: GREY }}
             />
-            <span>Miembro</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-orange-500" />
-            <span>Voy ({goingCount})</span>
+            <span>No voy</span>
           </div>
         </div>
       )}

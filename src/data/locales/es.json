@@ -158,6 +158,7 @@
     "board": "Equipo administrativo",
     "noMembers": "Aún no hay miembros.",
     "memberFallback": "Miembro",
+    "closeMember": "Cerrar",
     "founded": "Fundado en {{year}}",
     "director": "Directora",
     "rehearsals": "Ensayos",

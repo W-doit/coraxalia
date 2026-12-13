@@ -117,7 +117,10 @@ export default function Repertorio({ isAdmin = false }) {
         const womenOnly = (programme.womenOnly || []).some(
           (item) => titleKey(item) === titleKey(label)
         );
-        const menuLabel = `${index + 1}. ${label}${
+        const trial = (programme.tryPieces || []).some(
+          (item) => titleKey(item) === titleKey(label)
+        );
+        const menuLabel = `${index + 1}. ${label}${trial ? " *" : ""}${
           womenOnly ? " · solo mujeres" : ""
         }`;
         if (found) return { ...found, menuLabel };
@@ -357,6 +360,9 @@ export default function Repertorio({ isAdmin = false }) {
             </option>
           ))}
         </select>
+        {programme?.repertoireNote && (
+          <p className="mt-2 text-xs text-gray-600">{programme.repertoireNote}</p>
+        )}
       </div>
 
       {/* Category tabs */}

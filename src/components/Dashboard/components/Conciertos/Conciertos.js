@@ -13,6 +13,7 @@ import "sweetalert2/dist/sweetalert2.min.css";
 import {
   events as scheduleEvents,
   isCurrentOrUpcoming,
+  isTrialPiece,
   isWomenOnlyPiece,
 } from "../../../../data/coraxaliaSchedule";
 import { rememberOwnAlert } from "../../../../utils/choirAlerts";
@@ -39,6 +40,8 @@ const scheduleAsConcerts = () =>
     churchNote: evt.churchNote || "",
     churchSongs: evt.churchSongs || [],
     womenOnly: evt.womenOnly || [],
+    tryPieces: evt.tryPieces || [],
+    repertoireNote: evt.repertoireNote || "",
   }));
 
 function withScheduleDetails(concert) {
@@ -54,6 +57,8 @@ function withScheduleDetails(concert) {
     description: evt.description || concert.description,
     repertoire,
     womenOnly: evt.womenOnly || [],
+    tryPieces: evt.tryPieces || [],
+    repertoireNote: evt.repertoireNote || "",
   };
 }
 
@@ -686,6 +691,11 @@ export default function Conciertos() {
                         <Music className="mr-2 mt-1 shrink-0" />
                         <div>
                           <strong>Repertorio:</strong>
+                          {concert.repertoireNote && (
+                            <p className="text-xs text-gray-500 mt-1">
+                              {concert.repertoireNote}
+                            </p>
+                          )}
                           <ul className="space-y-1 text-sm">
                             {(() => {
                               try {
@@ -697,6 +707,9 @@ export default function Conciertos() {
                                     >
                                       <span>•</span>
                                       <ScoreLink title={p} />
+                                      {isTrialPiece(concert, p) && (
+                                        <span className="text-xs text-gray-500">*</span>
+                                      )}
                                       {isWomenOnlyPiece(concert, p) && (
                                         <span className="text-xs text-gray-500">
                                           solo mujeres
@@ -842,14 +855,9 @@ export default function Conciertos() {
 
                 {/* Semicircle attendance */}
                 <div className="rounded-xl border border-gray-200 bg-slate-50/60 px-2 py-1.5 md:px-3 md:py-2">
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <h4 className="text-sm font-semibold text-gray-900">
-                      Asistencia del coro
-                    </h4>
-                    <span className="text-[11px] text-gray-500">
-                      Gris = todos · color = Voy
-                    </span>
-                  </div>
+                  <h4 className="mb-1 text-sm font-semibold text-gray-900">
+                    Asistencia del coro
+                  </h4>
                   <ChoirSemicircle
                     members={seatingMembers}
                     attendanceByUserId={seatAttendance}

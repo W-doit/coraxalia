@@ -73,6 +73,20 @@ function driveFileUrl(fileId) {
  */
 export const scoresCatalog = [
   {
+    title: "A la fuente del olivo",
+    aliases: ["a la fuente del olivo", "fuente del olivo"],
+    composer: "",
+    category: "No Sacro",
+    scoreUrl: driveFileUrl("1-Cwhl5wp-DQKTvNAIAooIK8JGBdZvVkG"),
+  },
+  {
+    title: "A tu lado",
+    aliases: ["a tu lado"],
+    composer: "",
+    category: "No Sacro",
+    scoreUrl: driveFileUrl("1TDiPQtt--g5F8YyU7SuFCLalljwa6ytk"),
+  },
+  {
     title: "Adeste fideles",
     aliases: ["adeste fideles", "adestes fideles", "o come all ye faithful"],
     composer: "",
@@ -168,6 +182,20 @@ export const scoresCatalog = [
     scoreUrl: driveFileUrl("1zgMfhPSX1sBy-OgKyx-WzK-WEvH9uyq5"),
   },
   {
+    title: "Siyahamba",
+    aliases: ["siyahamba", "bis: siyahamba", "bis siyahamba"],
+    composer: "",
+    category: "No Sacro",
+    scoreUrl: driveFileUrl("1NdhN0IezU4JRzK1zJCYA82bMLa_2MMbl"),
+  },
+  {
+    title: "Te quiero",
+    aliases: ["te quiero"],
+    composer: "",
+    category: "No Sacro",
+    scoreUrl: driveFileUrl("1WRPels6T7ZvBB0c6eRqF6ymFSoB6K0z0"),
+  },
+  {
     title: "Tu scendi dalle stelle",
     aliases: ["tu scendi da le stelle", "tu scendi dalle stelle"],
     composer: "",
@@ -194,6 +222,13 @@ export const scoresCatalog = [
     composer: "Irving Berlin",
     category: "Navidad",
     scoreUrl: driveFileUrl("1TIoVVOJCmVDqdvb6Q5FULf2HPZBArpk0"),
+  },
+  {
+    title: "Zorongo",
+    aliases: ["zorongo"],
+    composer: "",
+    category: "No Sacro",
+    scoreUrl: driveFileUrl("1oHmJOussePeEM-PLDjV4AbXKxWLp-Wuu"),
   },
 ];
 

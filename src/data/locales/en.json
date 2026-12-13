@@ -158,6 +158,7 @@
     "board": "Administrative team",
     "noMembers": "There are no members yet.",
     "memberFallback": "Member",
+    "closeMember": "Close",
     "founded": "Founded in {{year}}",
     "director": "Director",
     "rehearsals": "Rehearsals",

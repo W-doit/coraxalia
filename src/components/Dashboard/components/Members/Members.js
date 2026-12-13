@@ -43,9 +43,8 @@ export default function Miembros() {
       <div className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
         <h3 className="text-xl font-semibold mb-2">Distribución del Coro</h3>
         <p className="text-sm text-gray-500 mb-4">
-          Hemiciclo fijo: los nombres en gris claro son plazas libres
-          (placeholders). Cuando un miembro real elige su cuerda en el perfil,
-          ocupa una de esas plazas y muestra sus iniciales.
+          Solo se dibujan los miembros reales. Una cuerda nueva se añade y
+          las filas se ajustan.
         </p>
         <ChoirSemicircle
           members={filteredMembers.map((m) => ({
