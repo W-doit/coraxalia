@@ -135,7 +135,11 @@ function MemberDashboard({ user: initialUser }) {
       case "conciertos":
         return <Concerts />;
       case "repertorio":
-        return <Repertoire isAdmin={false} />;
+        return (
+          <Repertoire
+            isAdmin={user?.role === "admin" || user?.role === "director"}
+          />
+        );
       case "estudio":
         return <Estudio />;
       case "pagos":

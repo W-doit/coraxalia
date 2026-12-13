@@ -3,12 +3,11 @@ import { Cake, CalendarDays, MapPin, Music, Users as UsersIcon } from "lucide-re
 import {
   isTrialPiece,
   isWomenOnlyPiece,
-  nextEvent,
-  nextRehearsal,
   upcomingEvents,
   upcomingItems,
   upcomingRehearsals,
 } from "../../../../data/coraxaliaSchedule";
+import { fetchChoirProgramme } from "../../../../utils/choirProgramme";
 import { supabase } from "../../../../supabase/client";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 import ScoreLink from "../ScoreLink";
@@ -46,11 +45,16 @@ function displayName(member) {
 }
 
 export default function Inicio() {
-  const soonRehearsal = useMemo(() => nextRehearsal(), []);
-  const soonEvent = useMemo(() => nextEvent(), []);
-  const upcoming = useMemo(() => upcomingItems(), []);
-  const visibleRehearsals = useMemo(() => upcomingRehearsals(), []);
-  const visibleEvents = useMemo(() => upcomingEvents(), []);
+  const [programme, setProgramme] = useState(() => ({
+    rehearsals: upcomingRehearsals(),
+    events: upcomingEvents(),
+    upcoming: upcomingItems(),
+  }));
+  const soonRehearsal = programme.rehearsals[0] || null;
+  const soonEvent = programme.events[0] || null;
+  const upcoming = programme.upcoming;
+  const visibleRehearsals = programme.rehearsals;
+  const visibleEvents = programme.events;
   const [members, setMembers] = useState([]);
   const [loadingBirthdays, setLoadingBirthdays] = useState(true);
 
@@ -86,6 +90,17 @@ export default function Inicio() {
         .from("users")
         .select("id, nombre, username, email, fecha_nacimiento")
         .eq("choir_id", me.choir_id);
+
+      const merged = await fetchChoirProgramme(me.choir_id);
+      if (!cancelled) {
+        setProgramme({
+          rehearsals: merged.rehearsals,
+          events: merged.events,
+          upcoming: [...merged.rehearsals, ...merged.events].sort(
+            (a, b) => new Date(a.date) - new Date(b.date)
+          ),
+        });
+      }
 
       if (!cancelled) {
         setMembers(data || []);
@@ -306,6 +321,9 @@ export default function Inicio() {
                     </p>
                     {reh.notes && (
                       <p className="text-xs text-primary-700 mt-1">{reh.notes}</p>
+                    )}
+                    {!reh.notes && reh.description && (
+                      <p className="text-xs text-primary-700 mt-1">{reh.description}</p>
                     )}
                   </div>
                   <span className="text-xs text-primary-600 whitespace-nowrap">
