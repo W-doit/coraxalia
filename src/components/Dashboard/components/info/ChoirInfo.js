@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { supabase } from "../../../../supabase/client";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 import { resolveChoirCopy } from "../../../../data/choirInfoCopy";
-import { Facebook, Instagram, Pencil, PlusCircle, Save } from "lucide-react";
+import { Facebook, Instagram, Pencil, PlusCircle, Save, X } from "lucide-react";
+import ChoirSemicircle from "../ChoirSemicircle";
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 
 const VOICE_LABEL = {
@@ -33,6 +34,86 @@ function socialHref(value, site) {
   if (!text) return "";
   if (/^https?:\/\//i.test(text)) return text;
   return `https://${site}/${text.replace(/^@/, "")}`;
+}
+
+function MemberDialog({ member, onClose, t }) {
+  const name = member ? memberName(member, t("choirInfo.memberFallback")) : "";
+  const instagram = member ? socialHref(member.instagram, "instagram.com") : "";
+  const facebook = member ? socialHref(member.facebook, "facebook.com") : "";
+
+  return (
+    <Dialog open={Boolean(member)} onClose={onClose} className="relative z-50">
+      <div className="fixed inset-0 bg-black/30" aria-hidden="true" />
+      <div className="fixed inset-0 flex items-center justify-center p-4">
+        <DialogPanel className="bg-white rounded-xl shadow-lg p-5 w-full max-w-md max-h-[90vh] overflow-y-auto">
+          {member && (
+            <>
+              <div className="flex items-start gap-3">
+                {member.image_url ? (
+                  <img
+                    src={member.image_url}
+                    alt=""
+                    className="h-16 w-16 shrink-0 rounded-full object-cover border border-gray-200"
+                  />
+                ) : (
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-100 text-lg font-medium text-gray-500">
+                    {name.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <DialogTitle className="text-lg font-semibold text-gray-900">
+                    {name}
+                  </DialogTitle>
+                  {voiceLabel(member.cuerda, t) && (
+                    <p className="text-sm text-gray-500">{voiceLabel(member.cuerda, t)}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded p-1 text-gray-500 hover:bg-gray-100"
+                  aria-label={t("choirInfo.closeMember")}
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              {member.sobre_mi?.trim() && (
+                <p className="mt-4 text-sm text-gray-700 whitespace-pre-wrap">
+                  {member.sobre_mi}
+                </p>
+              )}
+              {(instagram || facebook) && (
+                <div className="mt-4 flex items-center gap-3">
+                  {instagram && (
+                    <a
+                      href={instagram}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-sm text-gray-700 hover:text-gray-900"
+                    >
+                      <Instagram className="h-4 w-4" />
+                      Instagram
+                    </a>
+                  )}
+                  {facebook && (
+                    <a
+                      href={facebook}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-sm text-gray-700 hover:text-gray-900"
+                    >
+                      <Facebook className="h-4 w-4" />
+                      Facebook
+                    </a>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </DialogPanel>
+      </div>
+    </Dialog>
+  );
 }
 
 function sortMembers(list) {
@@ -85,6 +166,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
   const isEditingRef = useRef(false);
   isEditingRef.current = isEditing;
 
+  const [openMember, setOpenMember] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newChoirData, setNewChoirData] = useState({
     name: "",
@@ -384,18 +466,34 @@ export default function ChoirInfo({ choirId: propChoirId }) {
       </div>
 
       {activeTab === "members" && (
-        <div>
+        <div className="space-y-4">
           {members.length === 0 ? (
             <p className="text-sm text-gray-600">{t("choirInfo.noMembers")}</p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            <>
+              <ChoirSemicircle
+                members={members
+                  .filter((member) => member.cuerda && VOICE_LABEL[member.cuerda])
+                  .map((member) => ({
+                    id: member.id,
+                    name: memberName(member, t("choirInfo.memberFallback")),
+                    cuerda: member.cuerda,
+                  }))}
+                mode="distribution"
+                onSeatClick={(seat) => {
+                  const found = members.find((member) => member.id === seat.id);
+                  if (found) setOpenMember(found);
+                }}
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
               {members.map((member) => {
                 const instagram = socialHref(member.instagram, "instagram.com");
                 const facebook = socialHref(member.facebook, "facebook.com");
                 return (
                   <article
                     key={member.id}
-                    className="flex gap-3 rounded-lg border border-gray-200 bg-white p-3"
+                    onClick={() => setOpenMember(member)}
+                    className="flex gap-3 rounded-lg border border-gray-200 bg-white p-3 cursor-pointer hover:border-gray-300"
                   >
                     {member.image_url ? (
                       <img
@@ -429,6 +527,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
                               href={instagram}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={(event) => event.stopPropagation()}
                               className="text-gray-600 hover:text-gray-900"
                               aria-label={t("choirInfo.instagramOf", {
                                 name: memberName(member, t("choirInfo.memberFallback")),
@@ -442,6 +541,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
                               href={facebook}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={(event) => event.stopPropagation()}
                               className="text-gray-600 hover:text-gray-900"
                               aria-label={t("choirInfo.facebookOf", {
                                 name: memberName(member, t("choirInfo.memberFallback")),
@@ -456,8 +556,14 @@ export default function ChoirInfo({ choirId: propChoirId }) {
                   </article>
                 );
               })}
-            </div>
+              </div>
+            </>
           )}
+          <MemberDialog
+            member={openMember}
+            onClose={() => setOpenMember(null)}
+            t={t}
+          />
         </div>
       )}
 

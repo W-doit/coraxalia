@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Cake, CalendarDays, MapPin, Music, Users as UsersIcon } from "lucide-react";
 import {
+  isTrialPiece,
   isWomenOnlyPiece,
   nextEvent,
   nextRehearsal,
@@ -203,6 +204,9 @@ export default function Inicio() {
                 {soonEvent.venue}
                 {soonEvent.address ? ` · ${soonEvent.address}` : ""}
               </p>
+              {soonEvent.description && (
+                <p className="text-xs text-amber-800 mt-1">{soonEvent.description}</p>
+              )}
             </>
           ) : (
             <p className="text-sm text-amber-900">No hay eventos próximos.</p>
@@ -347,17 +351,25 @@ export default function Inicio() {
                       </p>
                     )}
                     {evt.repertoire?.length > 0 && (
-                      <ul className="mt-2 space-y-1 text-xs text-amber-900">
-                        {evt.repertoire.map((piece) => (
-                          <li key={piece} className="flex items-center gap-1">
-                            <span className="text-amber-700">•</span>
-                            <ScoreLink title={piece} />
-                            {isWomenOnlyPiece(evt, piece) && (
-                              <span className="text-amber-700">solo mujeres</span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
+                      <>
+                        {evt.repertoireNote && (
+                          <p className="mt-2 text-xs text-amber-800">{evt.repertoireNote}</p>
+                        )}
+                        <ul className="mt-2 space-y-1 text-xs text-amber-900">
+                          {evt.repertoire.map((piece) => (
+                            <li key={piece} className="flex items-center gap-1">
+                              <span className="text-amber-700">•</span>
+                              <ScoreLink title={piece} />
+                              {isTrialPiece(evt, piece) && (
+                                <span className="text-amber-700">*</span>
+                              )}
+                              {isWomenOnlyPiece(evt, piece) && (
+                                <span className="text-amber-700">solo mujeres</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
                     )}
                     {evt.churchSongs?.length > 0 && (
                       <div className="mt-3">

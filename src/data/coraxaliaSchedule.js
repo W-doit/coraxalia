@@ -86,13 +86,40 @@ export const NERJA_CHURCH_SONGS = [
 export const NERJA_CHURCH_NOTE =
   "La iglesia canta estos villancicos. Podemos unirnos si queremos.";
 
-/** Sunday 13 at Tartessos: Algarrobo programme, with Hark the Herald first for the women. */
+/** Sunday 13 at Tartessos. Starred titles are tried at rehearsal and sung only if they hold. */
 export const TARTESSOS_REPERTOIRE = [
-  "Hark the Herald",
-  ...ALGARROBO_REPERTOIRE,
+  "Zorongo",
+  "Te quiero",
+  "A tu lado",
+  "A la fuente del olivo",
+  "No la devemos dormir",
+  "Dadme albricias",
+  "Dindirindin",
+  "Adeste fideles",
+  "Noche de paz",
+  "Christmas Lullaby",
+  "White Christmas",
+  "Tu scendi dalle stelle",
+  "Les mesages des anges",
+  "Campanas de la mezquita",
+  "When you believe",
+  "Gloria",
+  "Bis: Siyahamba",
 ];
 
-export const TARTESSOS_WOMEN_ONLY = ["Hark the Herald"];
+export const TARTESSOS_TRY = [
+  "Dadme albricias",
+  "Campanas de la mezquita",
+  "When you believe",
+];
+
+export const TARTESSOS_NOTE =
+  "Las canciones con * las probaremos en el ensayo. Si salen bien se cantarán, si no, no.";
+
+export function isTrialPiece(event, title) {
+  const list = event?.tryPieces || [];
+  return list.some((item) => samePiece(item, title));
+}
 
 export function isWomenOnlyPiece(event, title) {
   const list = event?.womenOnly || [];
@@ -169,17 +196,18 @@ export const events = [
     date: "2026-12-13T18:00:00+01:00",
     venue: "Tartessos",
     address: "La Cala del Moral",
-    description: "Domingo 13 · 18:00 h",
+    description: "Domingo 13 · llegada 16:30 · canto 18:00",
     repertoire: TARTESSOS_REPERTOIRE,
-    womenOnly: TARTESSOS_WOMEN_ONLY,
+    tryPieces: TARTESSOS_TRY,
+    repertoireNote: TARTESSOS_NOTE,
   },
   {
     id: "evt-2026-12-17",
     title: "Concierto Algarrobo y cena de Navidad",
-    date: "2026-12-17T17:00:00+01:00",
+    date: "2026-12-17T19:00:00+01:00",
     venue: "Algarrobo",
     address: "Algarrobo",
-    description: "Jueves 17 · 17:00 h · concierto y merecidísima cena de Navidad",
+    description: "Jueves 17 · canto 19:00 · concierto y merecidísima cena de Navidad",
     repertoire: [],
   },
 ];
