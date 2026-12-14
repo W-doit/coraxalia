@@ -116,6 +116,26 @@ export const TARTESSOS_TRY = [
 export const TARTESSOS_NOTE =
   "Las canciones con * las probaremos en el ensayo. Si salen bien se cantarán, si no, no.";
 
+/** Thursday 17 at Algarrobo: Hark the Herald first, for the women only. */
+export const ALGARROBO_DINNER_REPERTOIRE = [
+  "Hark the Herald",
+  "No la devemos dormir",
+  "Dadme albricias",
+  "Dindirindin",
+  "Villancico mejicano",
+  "Adeste fideles",
+  "Noche de paz",
+  "Christmas Lullaby",
+  "White Christmas",
+  "Tu scendi dalle stelle",
+  "Les mesages des anges",
+  "Campanas de la mezquita",
+  "El romance del ciego",
+  "Gloria",
+];
+
+export const ALGARROBO_DINNER_WOMEN_ONLY = ["Hark the Herald"];
+
 export function isTrialPiece(event, title) {
   const list = event?.tryPieces || [];
   return list.some((item) => samePiece(item, title));
@@ -208,7 +228,8 @@ export const events = [
     venue: "Algarrobo",
     address: "Algarrobo",
     description: "Jueves 17 · canto 19:00 · concierto y merecidísima cena de Navidad",
-    repertoire: [],
+    repertoire: ALGARROBO_DINNER_REPERTOIRE,
+    womenOnly: ALGARROBO_DINNER_WOMEN_ONLY,
   },
 ];
 
