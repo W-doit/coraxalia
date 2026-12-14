@@ -46,7 +46,7 @@ export async function getChoirIdForCurrentUser() {
   return {
     userId: user.id,
     choirId: data?.choir_id || null,
-    isAdmin: data?.role === "admin",
+    isAdmin: data?.role === "admin" || data?.role === "director",
   };
 }
 
@@ -221,6 +221,7 @@ export async function addPiece({
   title,
   composer,
   drive_file_url,
+  audios = {},
 }) {
   const row = {
     id: crypto.randomUUID(),
@@ -229,26 +230,36 @@ export async function addPiece({
     title,
     composer: composer || "",
     drive_file_url,
+    audios,
     created_at: new Date().toISOString(),
     created_by: userId,
   };
 
   if (choirId) {
-    const { data, error } = await supabase
+    const payload = {
+      choir_id: choirId,
+      category,
+      title,
+      composer: composer || "",
+      drive_file_url,
+      audios,
+      created_by: userId,
+    };
+    let { data, error } = await supabase
       .from("repertoire_pieces")
-      .insert([
-        {
-          choir_id: choirId,
-          category,
-          title,
-          composer: composer || "",
-          drive_file_url,
-          created_by: userId,
-        },
-      ])
+      .insert([payload])
       .select("*")
       .single();
+    if (error && /audios/i.test(error.message || "")) {
+      const { audios: _audios, ...withoutAudios } = payload;
+      ({ data, error } = await supabase
+        .from("repertoire_pieces")
+        .insert([withoutAudios])
+        .select("*")
+        .single());
+    }
     if (!error && data) return { piece: data, source: "supabase" };
+    if (error) return { piece: null, error, source: "supabase" };
   }
 
   const all = readLocal(PIECES_KEY);

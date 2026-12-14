@@ -286,3 +286,11 @@ export function getDrivePreviewUrl(url) {
   if (!id) return null;
   return `https://drive.google.com/file/d/${id}/preview`;
 }
+
+/** Drive preview, or the file URL itself when the score was uploaded. */
+export function getPiecePreviewUrl(url) {
+  return (
+    getDrivePreviewUrl(url) ||
+    (/^https?:\/\//i.test(String(url || "")) ? String(url) : null)
+  );
+}

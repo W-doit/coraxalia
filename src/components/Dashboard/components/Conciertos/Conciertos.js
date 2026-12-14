@@ -23,7 +23,10 @@ import {
 } from "../../../../data/coraxaliaMembers";
 import ScoreLink from "../ScoreLink";
 import ChoirSemicircle from "../ChoirSemicircle";
+import SongPicker from "../Programme/SongPicker";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
+import { parseRepertoire } from "../../../../utils/choirProgramme";
+import { listPieces } from "../../../../utils/repertoireStore";
 
 const scheduleAsConcerts = () =>
   scheduleEvents.map((evt) => ({
@@ -44,9 +47,49 @@ const scheduleAsConcerts = () =>
     repertoireNote: evt.repertoireNote || "",
   }));
 
+function pad(value) {
+  return String(value).padStart(2, "0");
+}
+
+function splitLocal(iso) {
+  if (!iso) return { date: "", time: "" };
+  const value = new Date(iso);
+  if (Number.isNaN(value.getTime())) return { date: "", time: "" };
+  return {
+    date: `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`,
+    time: `${pad(value.getHours())}:${pad(value.getMinutes())}`,
+  };
+}
+
+function combineLocal(date, time) {
+  if (!date) return null;
+  const [year, month, day] = date.split("-").map(Number);
+  const [hour, minute] = (time || "00:00").split(":").map(Number);
+  return new Date(year, (month || 1) - 1, day || 1, hour || 0, minute || 0).toISOString();
+}
+
+const emptyDraft = {
+  title: "",
+  description: "",
+  venue: "",
+  address: "",
+  location: "",
+  date: "",
+  time: "",
+  songs: [],
+};
+
 function withScheduleDetails(concert) {
   const evt = scheduleEvents.find((item) => sameConcertTitleDate(item, concert));
   if (!evt) return concert;
+  if (concert.schedule_locked) {
+    return {
+      ...concert,
+      womenOnly: evt.womenOnly || [],
+      tryPieces: evt.tryPieces || [],
+      repertoireNote: evt.repertoireNote || "",
+    };
+  }
   const repertoire =
     Array.isArray(evt.repertoire) && evt.repertoire.length
       ? JSON.stringify(evt.repertoire)
@@ -120,14 +163,14 @@ export default function Conciertos() {
   const [showAttendeesFor, setShowAttendeesFor] = useState(null);
   const [userChoirId, setUserChoirId] = useState(null);
 
-  const [newConcert, setNewConcert] = useState({
-    title: "",
-    description: "",
-    venue: "",
-    address: "",
-    repertoire: "",
-  });
+  const [draft, setDraft] = useState(emptyDraft);
   const [showForm, setShowForm] = useState(false);
+  const [formKind, setFormKind] = useState("concert");
+  const [editingId, setEditingId] = useState(null);
+  const [formError, setFormError] = useState("");
+  const [savingEvent, setSavingEvent] = useState(false);
+  const [songs, setSongs] = useState([]);
+  const [rehearsals, setRehearsals] = useState([]);
 
   const [isSmallScreen, setIsSmallScreen] = useState(
     typeof window !== "undefined"
@@ -153,7 +196,7 @@ export default function Conciertos() {
 
     if (!error && data) {
       setUserChoirId(data.choir_id);
-      setIsAdmin(data.role === "admin");
+      setIsAdmin(data.role === "admin" || data.role === "director");
     }
   }, [supabase, user]);
 
@@ -170,26 +213,7 @@ export default function Conciertos() {
         const already = (existing || []).find((c) =>
           sameConcertTitleDate(c, evt)
         );
-        const nextRep = JSON.stringify(evt.repertoire || []);
-        if (already) {
-          const patch = {};
-          if ((evt.repertoire || []).length && (already.repertoire || "[]") !== nextRep) {
-            patch.repertoire = nextRep;
-          }
-          if (
-            evt.date &&
-            new Date(already.date).getTime() !== new Date(evt.date).getTime()
-          ) {
-            patch.date = evt.date;
-          }
-          if ((evt.description || "") !== (already.description || "")) {
-            patch.description = evt.description || "";
-          }
-          if (Object.keys(patch).length) {
-            await supabase.from("concerts").update(patch).eq("id", already.id);
-          }
-          continue;
-        }
+        if (already) continue;
 
         // Admin can always insert; members need the new concerts insert policy
         await supabase.from("concerts").insert([
@@ -250,6 +274,17 @@ export default function Conciertos() {
     } else {
       setConcerts(scheduleAsConcerts());
     }
+
+    const { data: rehearsalRows } = await supabase
+      .from("rehearsals")
+      .select("*")
+      .eq("choir_id", userChoirId)
+      .order("date", { ascending: true });
+    setRehearsals(
+      (rehearsalRows || []).filter(
+        (row) => row.date && row.title && isCurrentOrUpcoming(row.date)
+      )
+    );
   }, [supabase, userChoirId, syncScheduleConcerts]);
 
   /** Resolve schedule/local id → real concerts.id so RSVPs are shared in DB */
@@ -491,41 +526,102 @@ export default function Conciertos() {
     fetchConcerts();
   };
 
-  const createConcert = async (e) => {
-    e.preventDefault();
-    if (!userChoirId) return;
+  const openCreate = async (kind) => {
+    setFormKind(kind);
+    setEditingId(null);
+    setDraft(emptyDraft);
+    setFormError("");
+    setShowForm(true);
+    const { pieces } = await listPieces(userChoirId);
+    setSongs(pieces || []);
+  };
 
-    const repertoireArray = newConcert.repertoire
-      .split(",")
-      .map((r) => r.trim())
-      .filter(Boolean);
+  const openEditConcert = async (concert) => {
+    const when = splitLocal(concert.date);
+    setFormKind("concert");
+    setEditingId(concert.id);
+    setDraft({
+      title: concert.title || "",
+      description: concert.description || "",
+      venue: concert.venue || "",
+      address: concert.address || "",
+      location: "",
+      date: when.date,
+      time: when.time,
+      songs: parseRepertoire(concert.repertoire),
+    });
+    setFormError("");
+    setShowForm(true);
+    const { pieces } = await listPieces(userChoirId);
+    setSongs(pieces || []);
+  };
 
-    const { error } = await supabase.from("concerts").insert([
-      {
-        title: newConcert.title,
-        description: newConcert.description,
-        venue: newConcert.venue,
-        address: newConcert.address,
-        repertoire: JSON.stringify(repertoireArray),
-        is_cancelled: false,
-        choir_id: userChoirId,
-      },
-    ]);
-
-    if (!error) {
-      rememberOwnAlert("concerts", newConcert.title);
-      setNewConcert({
-        title: "",
-        description: "",
-        venue: "",
-        address: "",
-        repertoire: "",
-      });
-      setShowForm(false);
-      fetchConcerts();
-    } else {
-      console.error("Error creating concert:", error);
+  const saveEvent = async (event) => {
+    event.preventDefault();
+    if (!userChoirId || savingEvent) return;
+    if (!draft.date) {
+      setFormError("Elige la fecha.");
+      return;
     }
+    setSavingEvent(true);
+    setFormError("");
+    const when = combineLocal(draft.date, draft.time);
+    const repertoire = JSON.stringify(draft.songs);
+    const table = formKind === "rehearsal" ? "rehearsals" : "concerts";
+    const row =
+      formKind === "rehearsal"
+        ? {
+            choir_id: userChoirId,
+            title: draft.title.trim(),
+            description: draft.description.trim(),
+            location: draft.location.trim(),
+            date: when,
+            repertoire,
+            schedule_locked: true,
+          }
+        : {
+            choir_id: userChoirId,
+            title: draft.title.trim(),
+            description: draft.description.trim(),
+            venue: draft.venue.trim(),
+            address: draft.address.trim(),
+            date: when,
+            repertoire,
+            is_cancelled: false,
+            schedule_locked: true,
+          };
+
+    const write = async (payload) => {
+      if (editingId && isUuid(editingId)) {
+        const { choir_id: _choirId, ...changes } = payload;
+        return supabase.from(table).update(changes).eq("id", editingId);
+      }
+      return supabase.from(table).insert([payload]);
+    };
+
+    let { error } = await write(row);
+    if (error && /schedule_locked/i.test(error.message || "")) {
+      const { schedule_locked: _locked, ...legacy } = row;
+      ({ error } = await write(legacy));
+    }
+
+    setSavingEvent(false);
+    if (error) {
+      setFormError(error.message || "No se pudo guardar.");
+      return;
+    }
+    if (formKind === "concert") rememberOwnAlert("concerts", draft.title.trim());
+    setDraft(emptyDraft);
+    setEditingId(null);
+    setShowForm(false);
+    fetchConcerts();
+  };
+
+  const deleteRehearsal = async (rehearsalId) => {
+    if (!isUuid(rehearsalId)) return;
+    if (!window.confirm("¿Quitar este ensayo?")) return;
+    await supabase.from("rehearsals").delete().eq("id", rehearsalId);
+    fetchConcerts();
   };
 
   const escapeHtml = (unsafe) =>
@@ -564,71 +660,167 @@ export default function Conciertos() {
       <div className="flex items-center justify-between">
         <h2 className="text-3xl font-bold">Conciertos</h2>
         {isAdmin && (
-          <button
-            type="button"
-            onClick={() => setShowForm((s) => !s)}
-            className="btn-brand flex items-center"
-          >
-            <PlusCircle className="mr-2 h-5 w-5" />
-            Nuevo
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => openCreate("concert")}
+              className="btn-brand flex items-center"
+            >
+              <PlusCircle className="mr-2 h-5 w-5" />
+              Nuevo concierto
+            </button>
+            <button
+              type="button"
+              onClick={() => openCreate("rehearsal")}
+              className="btn-accent-outline flex items-center"
+            >
+              <PlusCircle className="mr-2 h-5 w-5" />
+              Nuevo ensayo
+            </button>
+          </div>
         )}
       </div>
 
       {isAdmin && showForm && (
         <form
-          onSubmit={createConcert}
+          onSubmit={saveEvent}
           className="space-y-3 border rounded-xl p-4 bg-white"
         >
+          <p className="text-sm font-semibold text-gray-800">
+            {editingId
+              ? "Editar concierto"
+              : formKind === "rehearsal"
+                ? "Nuevo ensayo"
+                : "Nuevo concierto"}
+          </p>
           <input
             type="text"
             placeholder="Título"
-            value={newConcert.title}
-            onChange={(e) =>
-              setNewConcert({ ...newConcert, title: e.target.value })
-            }
+            value={draft.title}
+            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
             required
             className="w-full border rounded px-3 py-2"
           />
           <textarea
-            placeholder="Descripción"
-            value={newConcert.description}
-            onChange={(e) =>
-              setNewConcert({ ...newConcert, description: e.target.value })
-            }
+            placeholder="Texto libre. Ejemplo: Domingo 13 · llegada 16:30 · canto 18:00"
+            value={draft.description}
+            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            rows={3}
             className="w-full border rounded px-3 py-2"
           />
-          <input
-            type="text"
-            placeholder="Lugar"
-            value={newConcert.venue}
-            onChange={(e) =>
-              setNewConcert({ ...newConcert, venue: e.target.value })
-            }
-            className="w-full border rounded px-3 py-2"
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm text-gray-700">
+              Fecha
+              <input
+                type="date"
+                value={draft.date}
+                onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                required
+                className="mt-1 w-full border rounded px-3 py-2"
+              />
+            </label>
+            <label className="text-sm text-gray-700">
+              Hora
+              <input
+                type="time"
+                value={draft.time}
+                onChange={(e) => setDraft({ ...draft, time: e.target.value })}
+                required
+                className="mt-1 w-full border rounded px-3 py-2"
+              />
+            </label>
+          </div>
+          {formKind === "rehearsal" ? (
+            <input
+              type="text"
+              placeholder="Lugar"
+              value={draft.location}
+              onChange={(e) => setDraft({ ...draft, location: e.target.value })}
+              className="w-full border rounded px-3 py-2"
+            />
+          ) : (
+            <>
+              <input
+                type="text"
+                placeholder="Lugar"
+                value={draft.venue}
+                onChange={(e) => setDraft({ ...draft, venue: e.target.value })}
+                className="w-full border rounded px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="Dirección"
+                value={draft.address}
+                onChange={(e) => setDraft({ ...draft, address: e.target.value })}
+                className="w-full border rounded px-3 py-2"
+              />
+            </>
+          )}
+          <SongPicker
+            songs={songs}
+            value={draft.songs}
+            onChange={(next) => setDraft({ ...draft, songs: next })}
           />
-          <input
-            type="text"
-            placeholder="Dirección"
-            value={newConcert.address}
-            onChange={(e) =>
-              setNewConcert({ ...newConcert, address: e.target.value })
-            }
-            className="w-full border rounded px-3 py-2"
-          />
-          <input
-            type="text"
-            placeholder="Repertorio (separa con comas)"
-            value={newConcert.repertoire}
-            onChange={(e) =>
-              setNewConcert({ ...newConcert, repertoire: e.target.value })
-            }
-            className="w-full border rounded px-3 py-2"
-          />
-          <button type="submit" className="btn-brand">
-            Guardar concierto
-          </button>
+          {formError && <p className="text-sm text-rose-700">{formError}</p>}
+          <div className="flex gap-2">
+            <button type="submit" className="btn-brand" disabled={savingEvent}>
+              {savingEvent ? "Guardando…" : "Guardar"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowForm(false);
+                setEditingId(null);
+                setFormError("");
+              }}
+              className="px-3 py-2 text-sm text-gray-600"
+            >
+              Cancelar
+            </button>
+          </div>
         </form>
+      )}
+
+      {rehearsals.length > 0 && (
+        <div className="space-y-3">
+          <h3 className="text-lg font-semibold">Ensayos</h3>
+          {rehearsals.map((rehearsal) => (
+            <div key={rehearsal.id} className="border rounded-xl p-4 bg-white space-y-2">
+              <h4 className="font-semibold">{rehearsal.title || "Ensayo"}</h4>
+              {rehearsal.description && (
+                <p className="text-sm text-gray-600">{rehearsal.description}</p>
+              )}
+              <p className="text-sm text-gray-700">
+                {rehearsal.date
+                  ? new Date(rehearsal.date).toLocaleString("es-ES", {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })
+                  : ""}
+                {rehearsal.location ? ` · ${rehearsal.location}` : ""}
+              </p>
+              {parseRepertoire(rehearsal.repertoire).length > 0 && (
+                <ol className="text-sm text-gray-800 list-decimal pl-5">
+                  {parseRepertoire(rehearsal.repertoire).map((title, index) => (
+                    <li key={`${title}-${index}`}>{title}</li>
+                  ))}
+                </ol>
+              )}
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => deleteRehearsal(rehearsal.id)}
+                  className="text-sm text-rose-700"
+                >
+                  Quitar ensayo
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
       )}
 
       {concerts
@@ -763,6 +955,14 @@ export default function Conciertos() {
 
                     {isAdmin && (
                       <div className="space-y-3 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditConcert(concert)}
+                          className="btn-accent-outline flex items-center justify-center"
+                          disabled={!isUuid(concert.id)}
+                        >
+                          Editar
+                        </button>
                         <button
                           type="button"
                           onClick={() => cancelConcert(concert.id)}

@@ -58,7 +58,10 @@ export async function resolvePostLoginRoute(supabase, userId) {
   if (userData?.role === "admin" && userData?.choir_id) {
     return "/dashboard/admin";
   }
-  if (userData?.role === "member" && userData?.choir_id) {
+  if (
+    (userData?.role === "member" || userData?.role === "director") &&
+    userData?.choir_id
+  ) {
     return "/dashboard/member";
   }
   return "/choose-choir";
