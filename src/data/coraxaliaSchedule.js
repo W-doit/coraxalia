@@ -136,6 +136,38 @@ export const ALGARROBO_DINNER_REPERTOIRE = [
 
 export const ALGARROBO_DINNER_WOMEN_ONLY = ["Hark the Herald"];
 
+/** Wednesday 20 January at Santa Ana, Algarrobo. Programme still provisional. */
+export const SANTA_ANA_REPERTOIRE = [
+  "O crux ave",
+  "Kyrie",
+  "Alleluya",
+  "Jesu Rex admirabilis",
+  "Sanctus",
+  "Dona nobis pacem",
+  "Ave verum",
+  "O sacrum convivium",
+  "Ave María",
+];
+
+export const SANTA_ANA_NOTE = "Programa provisional.";
+
+/** Friday 19 February in Córdoba. Programme and order still provisional. */
+export const LORCA_REPERTOIRE = [
+  "Anda jaleo",
+  "Nana de Sevilla",
+  "Los cuatro muleros",
+  "Orobroy",
+  "La tarara",
+  "Zorongo",
+  "Nocturno 4",
+  "La leyenda del tiempo",
+  "La nieve",
+];
+
+export const LORCA_WOMEN_ONLY = ["Orobroy"];
+
+export const LORCA_NOTE = "Programa provisional. Orden por confirmar.";
+
 export function isTrialPiece(event, title) {
   const list = event?.tryPieces || [];
   return list.some((item) => samePiece(item, title));
@@ -177,6 +209,21 @@ export const rehearsals = [
     location: REGULAR_REHEARSAL_PLACE,
     notes: "Lunes 7 · 17:30. Ensayaremos lo de Nerja y todos los villancicos.",
     repertoire: NERJA_AND_ALGARROBO_REPERTOIRE,
+  },
+  {
+    id: "reh-2027-01-07",
+    title: "Ensayo",
+    date: "2027-01-07T12:00:00+01:00",
+    location: REGULAR_REHEARSAL_PLACE,
+    notes: "Jueves 7 de enero · vuelta tras las vacaciones",
+    hasTime: false,
+  },
+  {
+    id: "reh-weekly-thursday",
+    title: "Ensayo",
+    location: REGULAR_REHEARSAL_PLACE,
+    whenLabel: "Jueves",
+    weekdayOnly: true,
   },
 ];
 
@@ -231,6 +278,30 @@ export const events = [
     repertoire: ALGARROBO_DINNER_REPERTOIRE,
     womenOnly: ALGARROBO_DINNER_WOMEN_ONLY,
   },
+  {
+    id: "evt-2027-01-20",
+    title: "Concierto Parroquia de Santa Ana",
+    date: "2027-01-20T12:00:00+01:00",
+    venue: "Parroquia de Santa Ana",
+    address: "Algarrobo",
+    description: "Miércoles 20 · provisional",
+    hasTime: false,
+    repertoire: SANTA_ANA_REPERTOIRE,
+    repertoireNote: SANTA_ANA_NOTE,
+  },
+  {
+    id: "evt-2027-02-19",
+    title: "Lorca Sinfónico",
+    date: "2027-02-19T12:00:00+01:00",
+    venue: "Córdoba",
+    address: "Córdoba",
+    description: "Viernes 19 · provisional",
+    hasTime: false,
+    repertoire: LORCA_REPERTOIRE,
+    womenOnly: LORCA_WOMEN_ONLY,
+    womenOnlyLabel: "solo chicas",
+    repertoireNote: LORCA_NOTE,
+  },
 ];
 
 export function startOfToday(now = new Date()) {
@@ -245,8 +316,20 @@ export function isCurrentOrUpcoming(date, now = new Date()) {
   return new Date(date) >= startOfToday(now);
 }
 
+export function isUpcomingRehearsal(item, now = new Date()) {
+  return Boolean(item?.weekdayOnly) || isCurrentOrUpcoming(item?.date, now);
+}
+
+export function sortByWhen(items) {
+  return [...items].sort((a, b) => {
+    if (a.weekdayOnly && !b.weekdayOnly) return 1;
+    if (!a.weekdayOnly && b.weekdayOnly) return -1;
+    return new Date(a.date) - new Date(b.date);
+  });
+}
+
 export function upcomingRehearsals(now = new Date()) {
-  return rehearsals.filter((item) => isCurrentOrUpcoming(item.date, now));
+  return sortByWhen(rehearsals.filter((item) => isUpcomingRehearsal(item, now)));
 }
 
 export function upcomingEvents(now = new Date()) {
@@ -278,9 +361,7 @@ export function upcomingItems(now = new Date()) {
     type: "event",
   }));
 
-  return [...reh, ...evt].sort(
-    (a, b) => new Date(a.date) - new Date(b.date)
-  );
+  return sortByWhen([...reh, ...evt]);
 }
 
 export function nextRehearsal(now = new Date()) {

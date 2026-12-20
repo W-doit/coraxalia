@@ -40,9 +40,11 @@ const scheduleAsConcerts = () =>
     repertoire: JSON.stringify(evt.repertoire || []),
     is_cancelled: false,
     fromSchedule: true,
+    hasTime: evt.hasTime,
     churchNote: evt.churchNote || "",
     churchSongs: evt.churchSongs || [],
     womenOnly: evt.womenOnly || [],
+    womenOnlyLabel: evt.womenOnlyLabel || "",
     tryPieces: evt.tryPieces || [],
     repertoireNote: evt.repertoireNote || "",
   }));
@@ -86,6 +88,7 @@ function withScheduleDetails(concert) {
     return {
       ...concert,
       womenOnly: evt.womenOnly || [],
+      womenOnlyLabel: evt.womenOnlyLabel || "",
       tryPieces: evt.tryPieces || [],
       repertoireNote: evt.repertoireNote || "",
     };
@@ -98,8 +101,10 @@ function withScheduleDetails(concert) {
     ...concert,
     date: evt.date || concert.date,
     description: evt.description || concert.description,
+    hasTime: evt.hasTime,
     repertoire,
     womenOnly: evt.womenOnly || [],
+    womenOnlyLabel: evt.womenOnlyLabel || "",
     tryPieces: evt.tryPieces || [],
     repertoireNote: evt.repertoireNote || "",
   };
@@ -270,7 +275,15 @@ export default function Conciertos() {
     if (error) console.error("Error fetching concerts:", error);
 
     if (!error && data?.length) {
-      setConcerts(data.map((concert) => withChurchSongs(withScheduleDetails(concert))));
+      const mapped = data.map((concert) =>
+        withChurchSongs(withScheduleDetails(concert))
+      );
+      const extras = scheduleAsConcerts().filter(
+        (evt) =>
+          isCurrentOrUpcoming(evt.date) &&
+          !mapped.some((concert) => sameConcertTitleDate(concert, evt))
+      );
+      setConcerts([...mapped, ...extras]);
     } else {
       setConcerts(scheduleAsConcerts());
     }
@@ -867,8 +880,9 @@ export default function Conciertos() {
                         weekday: "long",
                         day: "numeric",
                         month: "long",
-                        hour: "2-digit",
-                        minute: "2-digit",
+                        ...(concert.hasTime === false
+                          ? {}
+                          : { hour: "2-digit", minute: "2-digit" }),
                       })}
                     </div>
                     <div className="flex items-center">
@@ -904,7 +918,7 @@ export default function Conciertos() {
                                       )}
                                       {isWomenOnlyPiece(concert, p) && (
                                         <span className="text-xs text-gray-500">
-                                          solo mujeres
+                                          {concert.womenOnlyLabel || "solo mujeres"}
                                         </span>
                                       )}
                                     </li>

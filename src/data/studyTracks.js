@@ -53,7 +53,14 @@ export const studyLibrary = [
   {
     "title": "Ave verum",
     "fileId": "1ozLuW9SnU4gVCf7fgDNjnRLzpRzrF184",
-    "tracks": {}
+    "tracks": {},
+    "youtube": {
+      "soprano": "e8PTJ2AsLC4",
+      "alto": "8EY9bQ82NUA",
+      "tenor": "fJp-3bAu0Vk",
+      "bajo": "nLcDPgTB6SI",
+      "satb": "qFfR6ZMzleU"
+    }
   },
   {
     "title": "Benedictus",
@@ -254,7 +261,13 @@ export const studyLibrary = [
   {
     "title": "La leyenda del tiempo",
     "fileId": "16Q6AeGq7n7yH5-fkrcmporwSQwTbvSar",
-    "tracks": {}
+    "tracks": {
+      "soprano": "1ViBJAQ6x0Aromi3nPcHegM8Tiivq-uTE",
+      "alto": "1lBJP_TssU-03j4gwOPHrvD5USSIXQhJy",
+      "tenor": "1NKGAGo7bOuBxiJ8_IgMYX-ZiGMhQeUMt",
+      "bajo": "1pVIEIRFUXk1HocnX4SMAykzW121MGVkS",
+      "satb": "1Yu5QQ8NnSkk2y0IU1xIlZ68HqJwrm_As"
+    }
   },
   {
     "title": "La Nieve",
@@ -319,7 +332,24 @@ export const studyLibrary = [
   {
     "title": "Nana de Sevilla",
     "fileId": "1bcr0ibsPiUYURP4gzZCtM96YWV-GVoz7",
-    "tracks": {}
+    "tracks": {
+      "soprano": "1bcIbf_ITPECK72j2cIaLkXjHnEQTAJmm",
+      "alto": "1m-z2aCWXn1pQv5yWHURp07RUN-bBVBit",
+      "tenor": "1RLC5t-F96ku4tf2PbCDq3Opz02LCO0f_",
+      "bajo": "1qmyly1eAg2eKjMpz1xZE_fDAxYbQOrzx",
+      "satb": "1fcOn994QzhhmehTDCzrlUJ4sqvUl4qWL"
+    }
+  },
+  {
+    "title": "Nocturno 4",
+    "fileId": "1PtYxBePO0z5Vtn2_yIfRmvcQvg7Cr1-r",
+    "tracks": {
+      "soprano": "1bDS55FmaekXK97ayseDvQM9Bfq5SOmL8",
+      "alto": "1YD3kBuOFrokmLWjAIQMg-jALKce1kyEV",
+      "tenor": "1lSZw24YmfLsFWGyu3Ug0lia00k_r49aL",
+      "bajo": "1mQdJl5K66kHiIZhTUcOELTmBmVWpNgKi",
+      "satb": "13cXr9fgkgbtsYHbHIrBwfyIHoztT-6y5"
+    }
   },
   {
     "title": "No la devemos dormir",
@@ -381,6 +411,16 @@ export const studyLibrary = [
     }
   },
   {
+    "title": "Sanctus",
+    "fileId": "1qFyGoU-NBsFAyVFx9elLLXjFlNJNSeBB",
+    "tracks": {
+      "soprano": "10eglidA4Sn1hJyw8PTfsvS9jU42sLPut",
+      "alto": "1U06UR29YudAbdhc_QAErIvAh1LeEPzFD",
+      "tenor": "1z7Y8L__0VYAQ6ykKiJ4JNJVQIvySke4y",
+      "bajo": "1Q_iVOgzj8Q0T8U980pQCkCyL0-BgXAMt"
+    }
+  },
+  {
     "title": "Signore delle cime",
     "fileId": "1-EoxRFU7gnPjy4xr3mSs8sHaytWcnA-6",
     "tracks": {
@@ -418,7 +458,10 @@ export const studyLibrary = [
   {
     "title": "Te quiero",
     "fileId": "1WRPels6T7ZvBB0c6eRqF6ymFSoB6K0z0",
-    "tracks": {}
+    "tracks": {},
+    "youtube": {
+      "satb": "cTBy30PZbGE"
+    }
   },
   {
     "title": "The sound of silence",
@@ -478,7 +521,16 @@ export const studyLibrary = [
   {
     "title": "Zorongo",
     "fileId": "1oHmJOussePeEM-PLDjV4AbXKxWLp-Wuu",
-    "tracks": {}
+    "tracks": {
+      "soprano": "1XZCrV1cou_YCNWrIZZ03eTumxfgYdTvh",
+      "alto": "1haaoIDLt24DHlBKozf0Xul6iB9Cjcbzj",
+      "tenor": "18QJPfrjY7gnezWAoXvwjKIdZcfiImSA8",
+      "bajo": "1yLl-1vS5T33g98TOPxleqPwsKSPiJe6k",
+      "satb": "1dByXpQU-sVlvce8SkeMyjp2ySMCeXDoL"
+    },
+    "youtube": {
+      "satb": "oT8AztTzkzQ"
+    }
   }
 ];
 
@@ -501,4 +553,19 @@ export function voiceFromProfile(cuerda) {
 
 export function driveAudioUrl(fileId) {
   return `/drive-score?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
+}
+
+export function youtubeWatchUrl(videoId) {
+  return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+}
+
+/** Drive part if it exists, otherwise the full recording kept for that piece. */
+export function practiceAudio(piece, voice) {
+  const driveId = piece?.tracks?.[voice] || "";
+  if (driveId) return { kind: "drive", id: driveId, fullMix: false };
+  const own = piece?.youtube?.[voice] || "";
+  if (own) return { kind: "youtube", id: own, fullMix: false };
+  const full = piece?.youtube?.satb || "";
+  if (full) return { kind: "youtube", id: full, fullMix: voice !== "satb" };
+  return null;
 }

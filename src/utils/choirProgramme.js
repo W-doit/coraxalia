@@ -3,6 +3,8 @@ import {
   events,
   rehearsals,
   isCurrentOrUpcoming,
+  isUpcomingRehearsal,
+  sortByWhen,
 } from "../data/coraxaliaSchedule";
 
 export function parseRepertoire(value) {
@@ -57,7 +59,9 @@ function mergeKind(jsItems, dbRows, kind) {
   const rows = dbRows || [];
   const used = new Set();
   const kept = jsItems
-    .filter((item) => isCurrentOrUpcoming(item.date))
+    .filter((item) =>
+      kind === "rehearsal" ? isUpcomingRehearsal(item) : isCurrentOrUpcoming(item.date)
+    )
     .map((item) => {
       const row = rows.find((candidate) => sameSlot(candidate, item));
       if (row?.schedule_locked) {
@@ -75,9 +79,7 @@ function mergeKind(jsItems, dbRows, kind) {
         !jsItems.some((item) => sameSlot(item, row))
     )
     .map((row) => fromDatabase(row, kind));
-  return [...kept, ...extras].sort(
-    (a, b) => new Date(a.date) - new Date(b.date)
-  );
+  return sortByWhen([...kept, ...extras]);
 }
 
 export function mergeProgramme({
