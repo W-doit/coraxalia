@@ -142,6 +142,7 @@ export default function Inicio() {
   const memberCount = members.length;
 
   const formatWhen = (item) => {
+    if (item.whenLabel) return item.whenLabel;
     const withTime = item.hasTime !== false && Boolean(item.date);
     const opts = {
       weekday: "long",
@@ -160,6 +161,7 @@ export default function Inicio() {
     });
 
   const timeDifference = (date) => {
+    if (!date) return "";
     const diff = new Date(date) - new Date();
     const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
     if (days < 0) return "Pasado";
@@ -382,7 +384,9 @@ export default function Inicio() {
                                 <span className="text-amber-700">*</span>
                               )}
                               {isWomenOnlyPiece(evt, piece) && (
-                                <span className="text-amber-700">solo mujeres</span>
+                                <span className="text-amber-700">
+                                  {evt.womenOnlyLabel || "solo mujeres"}
+                                </span>
                               )}
                             </li>
                           ))}
@@ -439,7 +443,8 @@ export default function Inicio() {
               />
               <div className="flex-1">
                 <p className="text-sm font-medium">
-                  {item.type === "rehearsal" ? "Ensayo" : "Evento"} · {item.title}
+                  {item.type === "rehearsal" ? "Ensayo" : "Evento"}
+                  {item.title && item.title !== "Ensayo" ? ` · ${item.title}` : ""}
                 </p>
                 <p className="text-xs text-gray-600">
                   {formatWhen(item)}

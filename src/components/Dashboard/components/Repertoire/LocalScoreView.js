@@ -45,14 +45,16 @@ function paintStrokes(canvas, strokes) {
   });
 }
 
-const LocalScoreView = forwardRef(function LocalScoreView({ fileId, editing }, ref) {
+const LocalScoreView = forwardRef(function LocalScoreView({ fileId, editing, moving }, ref) {
   const hostRef = useRef(null);
   const editingRef = useRef(editing);
+  const movingRef = useRef(moving);
   const notesRef = useRef({ pages: {}, history: [] });
   const fileIdRef = useRef(fileId);
   const [error, setError] = useState("");
 
   editingRef.current = editing;
+  movingRef.current = moving;
   fileIdRef.current = fileId;
 
   useImperativeHandle(ref, () => ({
@@ -77,11 +79,13 @@ const LocalScoreView = forwardRef(function LocalScoreView({ fileId, editing }, r
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return undefined;
+    const drawing = editing && !moving;
     host.querySelectorAll("[data-ink]").forEach((ink) => {
-      ink.style.pointerEvents = editing ? "auto" : "none";
-      ink.style.cursor = editing ? "crosshair" : "default";
+      ink.style.pointerEvents = drawing ? "auto" : "none";
+      ink.style.cursor = drawing ? "crosshair" : "default";
+      ink.style.touchAction = drawing ? "none" : "pan-y";
     });
-  }, [editing]);
+  }, [editing, moving]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -134,9 +138,10 @@ const LocalScoreView = forwardRef(function LocalScoreView({ fileId, editing }, r
         ink.style.top = "0";
         ink.style.width = "100%";
         ink.style.height = "100%";
-        ink.style.pointerEvents = editingRef.current ? "auto" : "none";
-        ink.style.cursor = editingRef.current ? "crosshair" : "default";
-        ink.style.touchAction = "none";
+        const drawingNow = editingRef.current && !movingRef.current;
+        ink.style.pointerEvents = drawingNow ? "auto" : "none";
+        ink.style.cursor = drawingNow ? "crosshair" : "default";
+        ink.style.touchAction = drawingNow ? "none" : "pan-y";
         wrap.appendChild(ink);
         host.appendChild(wrap);
 
@@ -151,23 +156,58 @@ const LocalScoreView = forwardRef(function LocalScoreView({ fileId, editing }, r
         });
 
         let active = null;
+        const pointers = new Map();
+        let scrolling = false;
+        let lastScrollY = 0;
+        const scroller = () => hostRef.current?.parentElement;
+        const averageY = () => {
+          const values = [...pointers.values()];
+          return values.reduce((sum, y) => sum + y, 0) / values.length;
+        };
         const redraw = () => {
           const stored = notesRef.current.pages[pageKey] || [];
           paintStrokes(ink, active ? [...stored, active] : stored);
         };
         ink.addEventListener("pointerdown", (event) => {
-          if (!editingRef.current) return;
+          if (!editingRef.current || movingRef.current) return;
           event.preventDefault();
+          pointers.set(event.pointerId, event.clientY);
+          if (pointers.size >= 2) {
+            active = null;
+            scrolling = true;
+            lastScrollY = averageY();
+            ink.setPointerCapture(event.pointerId);
+            redraw();
+            return;
+          }
           ink.setPointerCapture(event.pointerId);
           active = { ...PEN, points: [pointOn(event, ink)] };
           redraw();
         });
         ink.addEventListener("pointermove", (event) => {
+          if (pointers.has(event.pointerId)) {
+            pointers.set(event.pointerId, event.clientY);
+          }
+          if (scrolling) {
+            const y = averageY();
+            const box = scroller();
+            if (box) box.scrollTop -= y - lastScrollY;
+            lastScrollY = y;
+            return;
+          }
           if (!active) return;
           active.points.push(pointOn(event, ink));
           redraw();
         });
-        const finish = () => {
+        const finish = (event) => {
+          if (event?.pointerId != null) pointers.delete(event.pointerId);
+          const wasScrolling = scrolling;
+          if (pointers.size === 0) scrolling = false;
+          if (wasScrolling) {
+            if (pointers.size === 0) active = null;
+            return;
+          }
+          if (pointers.size > 0) return;
           if (!active) return;
           const stroke = active;
           active = null;
@@ -198,7 +238,10 @@ const LocalScoreView = forwardRef(function LocalScoreView({ fileId, editing }, r
   }, [fileId]);
 
   return (
-    <div className="h-[min(140vh,1800px)] overflow-auto bg-gray-100">
+    <div
+      className="h-[min(140vh,1800px)] overflow-auto bg-gray-100"
+      style={{ touchAction: editing && !moving ? "auto" : "pan-y" }}
+    >
       {error ? (
         <p className="px-4 py-8 text-center text-sm text-rose-700">{error}</p>
       ) : null}

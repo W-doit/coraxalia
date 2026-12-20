@@ -6,7 +6,7 @@ export default function ScoreLink({ title, className = "" }) {
   const url = getScoreOpenUrl(title);
   const hasExactScore = Boolean(getScoreUrl(title));
 
-  if (!url) {
+  if (!hasExactScore || !url) {
     return (
       <span className={`text-inherit ${className}`} title="Partitura pendiente de enlace">
         {title}

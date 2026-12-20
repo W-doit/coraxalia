@@ -4,8 +4,10 @@ import { getDrivePreviewUrl } from "../../../../data/scores";
 import {
   STUDY_VOICES,
   driveAudioUrl,
+  practiceAudio,
   studyLibrary,
   voiceFromProfile,
+  youtubeWatchUrl,
 } from "../../../../data/studyTracks";
 import { readLocalScore } from "../../../../utils/localScores";
 import { SCORES_REFRESH_EVENT } from "../../../../utils/offlineData";
@@ -21,7 +23,9 @@ export default function Estudio() {
 
   const piece =
     studyLibrary.find((item) => item.title === pieceTitle) || studyLibrary[0];
-  const audioId = piece?.tracks?.[voice] || "";
+  const practice = practiceAudio(piece, voice);
+  const audioId = practice?.kind === "drive" ? practice.id : "";
+  const youtubeId = practice?.kind === "youtube" ? practice.id : "";
   const previewUrl = piece
     ? getDrivePreviewUrl(`https://drive.google.com/file/d/${piece.fileId}/view`)
     : null;
@@ -141,6 +145,31 @@ export default function Estudio() {
                 Esta grabación va junta con {sharedWith.join(" y ")}.
               </p>
             )}
+          </div>
+        ) : online && youtubeId ? (
+          <div className="space-y-2">
+            {practice?.fullMix && (
+              <p className="text-sm text-gray-600">
+                En la carpeta de Drive solo está la partitura. Esta es la grabación de todos.
+              </p>
+            )}
+            <iframe
+              key={youtubeId}
+              title={`${piece?.title || "Audio"} · ${voiceLabel}`}
+              src={`https://www.youtube.com/embed/${youtubeId}`}
+              className="aspect-video w-full rounded-lg bg-black"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+            />
+            <a
+              href={youtubeWatchUrl(youtubeId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex text-sm text-gray-700 underline underline-offset-2"
+            >
+              Abrir en YouTube
+            </a>
           </div>
         ) : (
           <p className="text-sm text-gray-500">

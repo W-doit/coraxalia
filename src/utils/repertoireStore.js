@@ -66,6 +66,39 @@ function withCatalogCategory(pieces) {
   });
 }
 
+function catalogPieceRow(score, choirId) {
+  return {
+    id: `catalog-${titleKey(score.title).replace(/\s+/g, "-")}`,
+    choir_id: choirId,
+    category: score.category,
+    title: score.title,
+    composer: score.composer || "",
+    drive_file_url: score.scoreUrl,
+    created_at: null,
+    created_by: null,
+  };
+}
+
+function withCatalogScoreUrl(pieces) {
+  return pieces.map((piece) => {
+    if (piece.drive_file_url) return piece;
+    const score = scoresCatalog.find(
+      (item) => titleKey(item.title) === titleKey(piece.title)
+    );
+    if (!score?.scoreUrl) return piece;
+    return { ...piece, drive_file_url: score.scoreUrl };
+  });
+}
+
+function withMissingCatalog(pieces, choirId) {
+  const filled = withCatalogScoreUrl(pieces);
+  const seen = new Set(filled.map((piece) => titleKey(piece.title)));
+  const extra = scoresCatalog
+    .filter((score) => score.scoreUrl && !seen.has(titleKey(score.title)))
+    .map((score) => catalogPieceRow(score, choirId));
+  return extra.length ? [...filled, ...extra] : filled;
+}
+
 function dedupeByTitle(pieces) {
   const seen = new Set();
   const out = [];
@@ -182,7 +215,10 @@ export async function listPieces(choirId, category) {
       .eq("choir_id", choirId)
       .order("title");
     if (!error && data && data.length > 0) {
-      let pieces = withCatalogCategory(dedupeByTitle(data));
+      let pieces = withMissingCatalog(
+        withCatalogCategory(dedupeByTitle(data)),
+        choirId
+      );
       if (category) pieces = pieces.filter((piece) => piece.category === category);
       return { pieces: sortByTitle(pieces), source: "supabase" };
     }
@@ -196,20 +232,8 @@ export async function listPieces(choirId, category) {
   if (category) pieces = pieces.filter((p) => p.category === category);
 
   // If local is also empty, surface catalog titles so members still see the list
-  if (pieces.length === 0) {
-    pieces = scoresCatalog
-      .filter((s) => s.scoreUrl && (!category || s.category === category))
-      .map((s) => ({
-        id: `catalog-${titleKey(s.title).replace(/\s+/g, "-")}`,
-        choir_id: choirId,
-        category: s.category,
-        title: s.title,
-        composer: s.composer || "",
-        drive_file_url: s.scoreUrl,
-        created_at: null,
-        created_by: null,
-      }));
-  }
+  pieces = withMissingCatalog(pieces, choirId);
+  if (category) pieces = pieces.filter((piece) => piece.category === category);
 
   return { pieces: sortByTitle(dedupeByTitle(pieces)), source: "local" };
 }

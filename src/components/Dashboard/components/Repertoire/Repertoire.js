@@ -2,6 +2,7 @@ import {
   Download,
   ExternalLink,
   FolderOpen,
+  Hand,
   Pencil,
   PlusCircle,
   Trash2,
@@ -88,6 +89,7 @@ export default function Repertorio({ isAdmin = false }) {
   const [hasLocalScore, setHasLocalScore] = useState(false);
   const [useOnline, setUseOnline] = useState(false);
   const [annotating, setAnnotating] = useState(false);
+  const [movingScore, setMovingScore] = useState(false);
   const localViewRef = useRef(null);
   const [savingScore, setSavingScore] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -141,11 +143,27 @@ export default function Repertorio({ isAdmin = false }) {
         const trial = (programme.tryPieces || []).some(
           (item) => titleKey(item) === titleKey(label)
         );
+        const womenLabel = programme.womenOnlyLabel || "solo mujeres";
         const menuLabel = `${index + 1}. ${label}${trial ? " *" : ""}${
-          womenOnly ? " · solo mujeres" : ""
+          womenOnly ? ` · ${womenLabel}` : ""
         }`;
-        if (found) return { ...found, menuLabel };
-        if (!score?.scoreUrl) return null;
+        if (found) {
+          return {
+            ...found,
+            menuLabel,
+            drive_file_url: found.drive_file_url || score?.scoreUrl || "",
+          };
+        }
+        if (!score?.scoreUrl) {
+          return {
+            id: `pending-${key.replace(/\s+/g, "-")}`,
+            title: label,
+            menuLabel,
+            composer: "",
+            category: "",
+            drive_file_url: "",
+          };
+        }
         return {
           id: `catalog-${key.replace(/\s+/g, "-")}`,
           title: score.title,
@@ -241,6 +259,7 @@ export default function Repertorio({ isAdmin = false }) {
     setHasLocalScore(false);
     setUseOnline(false);
     setAnnotating(false);
+    setMovingScore(false);
     setSaveError("");
 
     if (!scoreFileId) return undefined;
@@ -506,6 +525,7 @@ export default function Repertorio({ isAdmin = false }) {
             type="button"
             onClick={() => {
               setAnnotating(false);
+              setMovingScore(false);
               setUseOnline((current) => {
                 if (current) return false;
                 if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -524,7 +544,10 @@ export default function Repertorio({ isAdmin = false }) {
         {showLocal && (
           <button
             type="button"
-            onClick={() => setAnnotating((current) => !current)}
+            onClick={() => {
+              setAnnotating((current) => !current);
+              setMovingScore(false);
+            }}
             className="inline-flex items-center gap-1 text-sm whitespace-nowrap px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50"
           >
             <Pencil className="h-4 w-4" />
@@ -533,6 +556,30 @@ export default function Repertorio({ isAdmin = false }) {
         )}
         {showLocal && annotating && (
           <>
+            <button
+              type="button"
+              onClick={() => setMovingScore(false)}
+              className={`inline-flex items-center gap-1 text-sm whitespace-nowrap px-3 py-2 rounded-lg border ${
+                movingScore
+                  ? "border-gray-300 bg-white hover:bg-gray-50"
+                  : "border-gray-900 bg-gray-900 text-white"
+              }`}
+            >
+              <Pencil className="h-4 w-4" />
+              Lápiz
+            </button>
+            <button
+              type="button"
+              onClick={() => setMovingScore(true)}
+              className={`inline-flex items-center gap-1 text-sm whitespace-nowrap px-3 py-2 rounded-lg border ${
+                movingScore
+                  ? "border-gray-900 bg-gray-900 text-white"
+                  : "border-gray-300 bg-white hover:bg-gray-50"
+              }`}
+            >
+              <Hand className="h-4 w-4" />
+              Mover
+            </button>
             <button
               type="button"
               onClick={() => localViewRef.current?.undo()}
@@ -645,7 +692,9 @@ export default function Repertorio({ isAdmin = false }) {
         {showLocal && (
           <p className="px-3 py-1 text-xs text-gray-500 bg-gray-50 border-b border-gray-200">
             {annotating
-              ? "Anota sobre la copia de este dispositivo. Solo se guardan aquí, no las ve el coro."
+              ? movingScore
+                ? "Mover: desliza con el dedo para bajar la partitura. Pulsa Lápiz para seguir anotando."
+                : "Lápiz para anotar. Mover para bajar con el dedo. Con dos dedos también puedes bajar."
               : "Copia guardada en este dispositivo. El enlace de Drive se mantiene."}
           </p>
         )}
@@ -659,6 +708,7 @@ export default function Repertorio({ isAdmin = false }) {
             ref={localViewRef}
             fileId={scoreFileId}
             editing={annotating}
+            moving={movingScore}
           />
         ) : previewUrl ? (
           <iframe
@@ -672,11 +722,14 @@ export default function Repertorio({ isAdmin = false }) {
             <p className="font-medium text-gray-700">
               {pieces.length === 0
                 ? "Añade una pieza con enlace al PDF de Drive"
-                : "No se pudo generar la vista previa"}
+                : selected && !selected.drive_file_url
+                  ? "Esta pieza todavía no tiene partitura en Drive"
+                  : "No se pudo generar la vista previa"}
             </p>
             <p className="text-sm max-w-md">
-              Usa un enlace de archivo de Google Drive (compartido con el coro).
-              El visor muestra la copia guardada en el dispositivo, o la de Drive si aún no se ha guardado.
+              {selected && !selected.drive_file_url
+                ? "Cuando esté en la carpeta del coro, el enlace aparecerá aquí."
+                : "Usa un enlace de archivo de Google Drive (compartido con el coro). El visor muestra la copia guardada en el dispositivo, o la de Drive si aún no se ha guardado."}
             </p>
           </div>
         )}
