@@ -150,7 +150,10 @@ export const studyLibrary = [
   {
     "title": "Dona nobis pacem",
     "fileId": "1gon8sl5aijP4F2iDWl6RS2TbHhTWGPRY",
-    "tracks": {}
+    "tracks": {},
+    "youtube": {
+      "satb": "5Ljop3AMQXw"
+    }
   },
   {
     "title": "Edelweiss",

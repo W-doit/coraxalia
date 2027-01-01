@@ -194,7 +194,7 @@
     "concertsOne": "Tienes un concierto sin responder",
     "concertsMany": "Tienes {{count}} conciertos sin responder",
     "concertsHint": "Di si puedes asistir.",
-    "scoreOne": "Nueva partitura: {{title}}",
+    "scoreOne": "Nueva partitura:",
     "scoreMany": "{{count}} partituras nuevas",
     "scoreHint": "Ya está en el repertorio.",
     "eventOne": "Nuevo evento: {{title}}",

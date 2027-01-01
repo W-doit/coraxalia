@@ -194,7 +194,7 @@
     "concertsOne": "You have a concert waiting for your answer",
     "concertsMany": "You have {{count}} concerts waiting for your answer",
     "concertsHint": "Say whether you can attend.",
-    "scoreOne": "New score: {{title}}",
+    "scoreOne": "New score:",
     "scoreMany": "{{count}} new scores",
     "scoreHint": "It is in the repertoire.",
     "eventOne": "New event: {{title}}",

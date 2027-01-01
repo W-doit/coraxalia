@@ -22,6 +22,7 @@ import {
   buildAttendanceSeating,
 } from "../../../../data/coraxaliaMembers";
 import ScoreLink from "../ScoreLink";
+import ScoreTitle from "../ScoreTitle";
 import ChoirSemicircle from "../ChoirSemicircle";
 import SongPicker from "../Programme/SongPicker";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
@@ -818,7 +819,9 @@ export default function Conciertos() {
               {parseRepertoire(rehearsal.repertoire).length > 0 && (
                 <ol className="text-sm text-gray-800 list-decimal pl-5">
                   {parseRepertoire(rehearsal.repertoire).map((title, index) => (
-                    <li key={`${title}-${index}`}>{title}</li>
+                    <li key={`${title}-${index}`}>
+                      <ScoreTitle>{title}</ScoreTitle>
+                    </li>
                   ))}
                 </ol>
               )}
@@ -938,7 +941,9 @@ export default function Conciertos() {
                         <ul className="mt-1 space-y-1">
                           {concert.churchSongs.map((song) => (
                             <li key={song.title} className="flex flex-wrap items-center gap-x-2">
-                              <span>• {song.title}</span>
+                              <span>
+                                • <ScoreTitle>{song.title}</ScoreTitle>
+                              </span>
                               {song.youtube && (
                                 <a
                                   href={song.youtube}

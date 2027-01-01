@@ -19,6 +19,7 @@ import {
 } from "../../../../data/scores";
 import { readLocalScore, saveLocalScore } from "../../../../utils/localScores";
 import LocalScoreView from "./LocalScoreView";
+import { KEEP_SCORE_TITLE } from "../ScoreTitle";
 import {
   DATA_REFRESH_EVENT,
   SCORES_REFRESH_EVENT,
@@ -490,7 +491,8 @@ export default function Repertorio({ isAdmin = false }) {
           value={selectedId}
           onChange={(e) => setSelectedId(e.target.value)}
           disabled={loading || orderedPieces.length === 0}
-          className="w-full border rounded-lg px-3 py-2 bg-white text-sm"
+          className={`w-full border rounded-lg px-3 py-2 bg-white text-sm ${KEEP_SCORE_TITLE.className}`}
+          translate={KEEP_SCORE_TITLE.translate}
         >
           {orderedPieces.length === 0 ? (
             <option value="">
@@ -498,7 +500,7 @@ export default function Repertorio({ isAdmin = false }) {
             </option>
           ) : (
             orderedPieces.map((p) => (
-              <option key={p.id} value={p.id}>
+              <option key={p.id} value={p.id} translate="no">
                 {p.menuLabel || p.title}
                 {!p.menuLabel && p.composer ? ` — ${p.composer}` : ""}
               </option>

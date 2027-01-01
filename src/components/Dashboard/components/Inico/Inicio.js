@@ -11,6 +11,7 @@ import { fetchChoirProgramme } from "../../../../utils/choirProgramme";
 import { supabase } from "../../../../supabase/client";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 import ScoreLink from "../ScoreLink";
+import ScoreTitle from "../ScoreTitle";
 
 function startOfDay(date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -400,7 +401,8 @@ export default function Inicio() {
                           {evt.churchSongs.map((song) => (
                             <li key={song.title} className="flex flex-wrap items-center gap-x-2">
                               <span>
-                                <span className="text-amber-700">•</span> {song.title}
+                                <span className="text-amber-700">•</span>{" "}
+                                <ScoreTitle>{song.title}</ScoreTitle>
                               </span>
                               {song.youtube && (
                                 <a
