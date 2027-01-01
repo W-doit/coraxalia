@@ -25,13 +25,22 @@ i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false }
 });
 
-i18n.on("languageChanged", (lng) => {
+function applyDocumentLanguage(lng) {
   const next = String(lng || "").startsWith("en") ? "en" : "es";
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = next;
+  }
   try {
     localStorage.setItem(LANGUAGE_KEY, next);
   } catch {
     /* The choice still applies until the page is closed. */
   }
+}
+
+applyDocumentLanguage(savedLanguage());
+
+i18n.on("languageChanged", (lng) => {
+  applyDocumentLanguage(lng);
 });
 
 export default i18n;

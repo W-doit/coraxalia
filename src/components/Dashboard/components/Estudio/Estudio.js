@@ -12,6 +12,7 @@ import {
 import { readLocalScore } from "../../../../utils/localScores";
 import { SCORES_REFRESH_EVENT } from "../../../../utils/offlineData";
 import LocalScoreView from "../Repertoire/LocalScoreView";
+import { KEEP_SCORE_TITLE } from "../ScoreTitle";
 
 export default function Estudio() {
   const [pieceTitle, setPieceTitle] = useState(studyLibrary[0]?.title || "");
@@ -100,10 +101,11 @@ export default function Estudio() {
             id="study-piece"
             value={piece?.title || ""}
             onChange={(event) => setPieceTitle(event.target.value)}
-            className="mt-1 w-full border rounded-lg px-3 py-2 bg-white text-sm"
+            className={`mt-1 w-full border rounded-lg px-3 py-2 bg-white text-sm ${KEEP_SCORE_TITLE.className}`}
+            translate={KEEP_SCORE_TITLE.translate}
           >
             {studyLibrary.map((item) => (
-              <option key={item.fileId} value={item.title}>
+              <option key={item.fileId} value={item.title} translate="no">
                 {item.title}
               </option>
             ))}

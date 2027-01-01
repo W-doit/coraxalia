@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronUp, X } from "lucide-react";
+import ScoreTitle, { KEEP_SCORE_TITLE } from "../ScoreTitle";
 
 export default function SongPicker({ songs, value, onChange }) {
   const addSong = (title) => {
@@ -27,11 +28,12 @@ export default function SongPicker({ songs, value, onChange }) {
       <select
         value=""
         onChange={(event) => addSong(event.target.value)}
-        className="w-full border rounded px-3 py-2 bg-white"
+        className={`w-full border rounded px-3 py-2 bg-white ${KEEP_SCORE_TITLE.className}`}
+        translate={KEEP_SCORE_TITLE.translate}
       >
         <option value="">Añadir una canción…</option>
         {songs.map((song) => (
-          <option key={song.id} value={song.title}>
+          <option key={song.id} value={song.title} translate="no">
             {song.title}
           </option>
         ))}
@@ -46,7 +48,7 @@ export default function SongPicker({ songs, value, onChange }) {
               className="flex items-center gap-2 rounded border border-gray-200 bg-gray-50 px-2 py-1.5"
             >
               <span className="w-5 text-xs text-gray-500">{index + 1}</span>
-              <span className="flex-1 text-sm text-gray-800">{title}</span>
+              <ScoreTitle className="flex-1 text-sm text-gray-800">{title}</ScoreTitle>
               <button
                 type="button"
                 onClick={() => move(index, -1)}

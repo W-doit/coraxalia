@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, CalendarCheck, Music, UserRound } from "lucide-react";
+import ScoreTitle from "./ScoreTitle";
 import { supabase } from "../../../supabase/client";
 import { events as scheduleEvents, isCurrentOrUpcoming } from "../../../data/coraxaliaSchedule";
 import {
@@ -288,7 +289,14 @@ export default function AppNotices({
           <span>
             <span className="flex items-center gap-2 font-semibold">
               <Bell className="h-4 w-4" />
-              {alertLine(scoreAlerts, "notices.scoreOne", "notices.scoreMany", t)}
+              {scoreAlerts.length === 1 ? (
+                <>
+                  {t("notices.scoreOne")}{" "}
+                  <ScoreTitle>{scoreAlerts[0].title}</ScoreTitle>
+                </>
+              ) : (
+                alertLine(scoreAlerts, "notices.scoreOne", "notices.scoreMany", t)
+              )}
             </span>
             <span className="mt-0.5 block text-sm">{t("notices.scoreHint")}</span>
           </span>
