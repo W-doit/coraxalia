@@ -1,7 +1,16 @@
 import { useState } from "react";
 import { supabase } from "../../supabase/client";
 import { useNavigate } from "react-router-dom";
-import { persistChoirLogo } from "../../utils/choirBrand";
+import { persistChoirLogo, uploadChoirLogoFile } from "../../utils/choirBrand";
+
+async function insertChoir(name, description) {
+  // The live choirs table may not have logo_url yet. The picture is saved after the row exists.
+  return supabase
+    .from("choirs")
+    .insert([{ name, description }])
+    .select("id, name, description")
+    .single();
+}
 
 export default function CreateChoir() {
   const [choirName, setChoirName] = useState("");
@@ -34,56 +43,55 @@ export default function CreateChoir() {
       return;
     }
 
-    const ext = (logoFile.name.split(".").pop() || "png").toLowerCase();
-    const filePath = `logos/choir-${Date.now()}.${ext}`;
-    const { error: uploadError } = await supabase.storage
-      .from("logos")
-      .upload(filePath, logoFile);
+    const { data: choir, error } = await insertChoir(choirName, description);
 
-    if (uploadError) {
+    if (error || !choir?.id) {
       setSaving(false);
-      alert(uploadError.message);
+      alert(error?.message || "The choir could not be created.");
       return;
     }
 
-    const { data: publicUrl } = supabase.storage.from("logos").getPublicUrl(filePath);
-    const logoUrl = publicUrl.publicUrl;
-
-    // 1. Create choir with the picture the admin chose
-    let { data: choir, error } = await supabase
-      .from("choirs")
-      .insert([{ name: choirName, description, logo_url: logoUrl }])
-      .select()
-      .single();
-
-    if (error && /logo_url/i.test(error.message || "")) {
-      const retry = await supabase
-        .from("choirs")
-        .insert([{ name: choirName, description }])
-        .select()
-        .single();
-      choir = retry.data;
-      error = retry.error;
-    }
-
-    if (error) {
-      setSaving(false);
-      alert(error.message);
-      return;
-    }
-
-    // 2. Assign the creator as admin
-    await supabase
+    const { data: assigned, error: assignError } = await supabase
       .from("users")
       .update({
         role: "admin",
-        choir_id: choir.id
+        choir_id: choir.id,
       })
-      .eq("id", user.id);
+      .eq("id", user.id)
+      .select("id, role, choir_id")
+      .maybeSingle();
 
-    await persistChoirLogo(supabase, user.id, logoUrl);
+    if (assignError || assigned?.choir_id !== choir.id || assigned?.role !== "admin") {
+      setSaving(false);
+      alert(
+        assignError?.message ||
+          "The choir was created, but this account could not be made its admin."
+      );
+      return;
+    }
 
-    // 3. Redirect to admin dashboard
+    const { data: linked } = await supabase
+      .from("choirs")
+      .select("id, name")
+      .eq("id", assigned.choir_id)
+      .maybeSingle();
+
+    if (!linked?.id || linked.id !== choir.id) {
+      setSaving(false);
+      alert("This account was not linked to the new choir.");
+      return;
+    }
+
+    try {
+      const logoUrl = await uploadChoirLogoFile(supabase, choir.id, logoFile);
+      await persistChoirLogo(supabase, user.id, logoUrl);
+    } catch (uploadError) {
+      setSaving(false);
+      alert(uploadError.message || "The choir was created, but the picture could not be saved.");
+      navigate("/dashboard/admin");
+      return;
+    }
+
     navigate("/dashboard/admin");
   };
 

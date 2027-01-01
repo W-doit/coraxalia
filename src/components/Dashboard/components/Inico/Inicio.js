@@ -3,10 +3,8 @@ import { Cake, CalendarDays, MapPin, Music, Users as UsersIcon } from "lucide-re
 import {
   isTrialPiece,
   isWomenOnlyPiece,
-  upcomingEvents,
-  upcomingItems,
-  upcomingRehearsals,
 } from "../../../../data/coraxaliaSchedule";
+import { loadChoirScope } from "../../../../utils/choirScope";
 import { fetchChoirProgramme } from "../../../../utils/choirProgramme";
 import { supabase } from "../../../../supabase/client";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
@@ -47,10 +45,11 @@ function displayName(member) {
 
 export default function Inicio() {
   const [programme, setProgramme] = useState(() => ({
-    rehearsals: upcomingRehearsals(),
-    events: upcomingEvents(),
-    upcoming: upcomingItems(),
+    rehearsals: [],
+    events: [],
+    upcoming: [],
   }));
+  const [choirName, setChoirName] = useState("");
   const soonRehearsal = programme.rehearsals[0] || null;
   const soonEvent = programme.events[0] || null;
   const upcoming = programme.upcoming;
@@ -92,6 +91,8 @@ export default function Inicio() {
         .select("id, nombre, username, email, fecha_nacimiento")
         .eq("choir_id", me.choir_id);
 
+      const scope = await loadChoirScope(supabase, me.choir_id);
+      if (!cancelled) setChoirName(scope.name || "");
       const merged = await fetchChoirProgramme(me.choir_id);
       if (!cancelled) {
         setProgramme({
@@ -173,7 +174,9 @@ export default function Inicio() {
   return (
     <div className="flex-1 pt-6 pr-4 pb-4 md:pr-8 md:pb-8 bg-white text-gray-800">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-3xl font-bold">Bienvenido a Coraxalia</h2>
+        <h2 className="text-3xl font-bold">
+          {choirName ? `Bienvenido a ${choirName}` : "Bienvenido"}
+        </h2>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3 mb-6">

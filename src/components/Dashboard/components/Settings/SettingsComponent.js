@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../../../supabase/client";
 import { applyBrandTheme } from "../../../../utils/brandTheme";
-import { persistChoirLogo } from "../../../../utils/choirBrand";
+import {
+  fetchChoirBrand,
+  persistChoirLogo,
+  uploadChoirLogoFile,
+} from "../../../../utils/choirBrand";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 
 const THEME_COLORS = [
@@ -54,7 +58,8 @@ export default function Configuration({ user, setThemeColor }) {
         localStorage.setItem("theme_color", newConfig.theme_color);
       } else {
         setSelectedColor(data.theme_color || "#f97316");
-        setLogoUrl(data.logo_url || "");
+        const brand = await fetchChoirBrand(supabase, user.id);
+        setLogoUrl(brand?.logoUrl || data.logo_url || "");
         setThemeColor(data.theme_color || "#f97316");
         localStorage.setItem("theme_color", data.theme_color || "#f97316");
       }
@@ -80,22 +85,20 @@ export default function Configuration({ user, setThemeColor }) {
       const file = event.target.files[0];
       if (!file) return;
 
-      const fileExt = file.name.split(".").pop();
-      const fileName = `logo-${Date.now()}.${fileExt}`;
-      const filePath = `logos/${fileName}`;
+      const { data: profile } = await supabase
+        .from("users")
+        .select("choir_id")
+        .eq("id", user.id)
+        .maybeSingle();
 
-      const { error: uploadError } = await supabase.storage
-        .from("logos")
-        .upload(filePath, file);
-
-      if (uploadError) throw uploadError;
-
-      const { data: publicUrl } = supabase.storage.from("logos").getPublicUrl(filePath);
-      setLogoUrl(publicUrl.publicUrl);
-      if (user?.id) {
-        await persistChoirLogo(supabase, user.id, publicUrl.publicUrl);
-        window.dispatchEvent(new Event("choir-logo-updated"));
+      if (!profile?.choir_id) {
+        throw new Error("This account is not linked to a choir yet.");
       }
+
+      const uploadedUrl = await uploadChoirLogoFile(supabase, profile.choir_id, file);
+      setLogoUrl(uploadedUrl);
+      await persistChoirLogo(supabase, user.id, uploadedUrl);
+      window.dispatchEvent(new Event("choir-logo-updated"));
       setMessage("✅ Logo uploaded successfully!");
     } catch (error) {
       console.error(error);

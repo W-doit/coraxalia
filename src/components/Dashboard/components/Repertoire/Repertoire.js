@@ -24,7 +24,7 @@ import {
   DATA_REFRESH_EVENT,
   SCORES_REFRESH_EVENT,
 } from "../../../../utils/offlineData";
-import { listedProgrammes } from "../../../../data/coraxaliaSchedule";
+import { loadChoirScope } from "../../../../utils/choirScope";
 import { fetchChoirProgramme, programmeList } from "../../../../utils/choirProgramme";
 import {
   emptyAudioDraft,
@@ -42,6 +42,7 @@ import {
   seedCatalogPieces,
 } from "../../../../utils/repertoireStore";
 import { rememberOwnAlert } from "../../../../utils/choirAlerts";
+import { supabase } from "../../../../supabase/client";
 
 const CATEGORIES = ["Navidad", "Sacro", "No Sacro"];
 const VIEWER_KEY = "coraxalia_score_viewer";
@@ -104,7 +105,8 @@ export default function Repertorio({ isAdmin = false }) {
   });
   const [audioDraft, setAudioDraft] = useState(emptyAudioDraft);
   const [savingPiece, setSavingPiece] = useState(false);
-  const [programmes, setProgrammes] = useState(() => listedProgrammes());
+  const [programmes, setProgrammes] = useState([]);
+  const [isCoraxalia, setIsCoraxalia] = useState(false);
 
   useEffect(() => {
     localStorage.setItem(
@@ -117,8 +119,12 @@ export default function Repertorio({ isAdmin = false }) {
     let cancelled = false;
     (async () => {
       const ctx = await getChoirIdForCurrentUser();
+      const scope = await loadChoirScope(supabase, ctx?.choirId);
       const merged = await fetchChoirProgramme(ctx?.choirId);
-      if (!cancelled) setProgrammes(programmeList(merged));
+      if (!cancelled) {
+        setIsCoraxalia(scope.isCoraxalia);
+        setProgrammes(programmeList(merged));
+      }
     })();
     return () => {
       cancelled = true;
@@ -469,7 +475,7 @@ export default function Repertorio({ isAdmin = false }) {
       </div>
       )}
 
-      {viewMode === "az" && (
+      {viewMode === "az" && isCoraxalia && (
       <a
         href={folderUrl}
         target="_blank"

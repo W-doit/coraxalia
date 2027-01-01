@@ -27,6 +27,7 @@ import ChoirSemicircle from "../ChoirSemicircle";
 import SongPicker from "../Programme/SongPicker";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 import { parseRepertoire } from "../../../../utils/choirProgramme";
+import { loadChoirScope } from "../../../../utils/choirScope";
 import { listPieces } from "../../../../utils/repertoireStore";
 
 const scheduleAsConcerts = () =>
@@ -168,6 +169,7 @@ export default function Conciertos() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [showAttendeesFor, setShowAttendeesFor] = useState(null);
   const [userChoirId, setUserChoirId] = useState(null);
+  const [isCoraxalia, setIsCoraxalia] = useState(false);
 
   const [draft, setDraft] = useState(emptyDraft);
   const [showForm, setShowForm] = useState(false);
@@ -203,12 +205,16 @@ export default function Conciertos() {
     if (!error && data) {
       setUserChoirId(data.choir_id);
       setIsAdmin(data.role === "admin" || data.role === "director");
+      const scope = await loadChoirScope(supabase, data.choir_id);
+      setIsCoraxalia(scope.isCoraxalia);
     }
   }, [supabase, user]);
 
   const syncScheduleConcerts = useCallback(
     async (choirId) => {
       if (!choirId) return;
+      const scope = await loadChoirScope(supabase, choirId);
+      if (!scope.isCoraxalia) return;
 
       const { data: existing } = await supabase
         .from("concerts")
@@ -277,16 +283,20 @@ export default function Conciertos() {
 
     if (!error && data?.length) {
       const mapped = data.map((concert) =>
-        withChurchSongs(withScheduleDetails(concert))
+        isCoraxalia
+          ? withChurchSongs(withScheduleDetails(concert))
+          : concert
       );
-      const extras = scheduleAsConcerts().filter(
-        (evt) =>
-          isCurrentOrUpcoming(evt.date) &&
-          !mapped.some((concert) => sameConcertTitleDate(concert, evt))
-      );
+      const extras = isCoraxalia
+        ? scheduleAsConcerts().filter(
+            (evt) =>
+              isCurrentOrUpcoming(evt.date) &&
+              !mapped.some((concert) => sameConcertTitleDate(concert, evt))
+          )
+        : [];
       setConcerts([...mapped, ...extras]);
     } else {
-      setConcerts(scheduleAsConcerts());
+      setConcerts(isCoraxalia ? scheduleAsConcerts() : []);
     }
 
     const { data: rehearsalRows } = await supabase
@@ -299,13 +309,13 @@ export default function Conciertos() {
         (row) => row.date && row.title && isCurrentOrUpcoming(row.date)
       )
     );
-  }, [supabase, userChoirId, syncScheduleConcerts]);
+  }, [supabase, userChoirId, syncScheduleConcerts, isCoraxalia]);
 
   /** Resolve schedule/local id → real concerts.id so RSVPs are shared in DB */
   const resolveDbConcertId = useCallback(
     async (concertId) => {
       if (isUuid(concertId)) return concertId;
-      if (!userChoirId) return null;
+      if (!userChoirId || !isCoraxalia) return null;
 
       const scheduleEvt =
         scheduleEvents.find((e) => e.id === concertId) ||
@@ -343,7 +353,7 @@ export default function Conciertos() {
 
       return created?.id || null;
     },
-    [supabase, userChoirId, concerts]
+    [supabase, userChoirId, concerts, isCoraxalia]
   );
 
   const fetchAllRsvps = useCallback(
@@ -847,7 +857,7 @@ export default function Conciertos() {
             const eventRsvp = rsvpByConcert[concert.id] || {};
             const { members: seatingMembers, attendanceByUserId: seatAttendance } =
               buildAttendanceSeating(
-                CORAXALIA_ROSTER,
+                isCoraxalia ? CORAXALIA_ROSTER : [],
                 choirMembers,
                 eventRsvp
               );

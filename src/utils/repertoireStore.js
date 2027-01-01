@@ -1,5 +1,6 @@
 import { scoresCatalog } from "../data/scores";
 import { supabase } from "../supabase/client";
+import { loadChoirScope } from "./choirScope";
 
 const PIECES_KEY = "coraxalia_repertoire_pieces_v1";
 const NOTES_KEY = "coraxalia_piece_notes_v1";
@@ -90,8 +91,9 @@ function withCatalogScoreUrl(pieces) {
   });
 }
 
-function withMissingCatalog(pieces, choirId) {
-  const filled = withCatalogScoreUrl(pieces);
+function withMissingCatalog(pieces, choirId, includeCatalog) {
+  const filled = includeCatalog ? withCatalogScoreUrl(pieces) : pieces;
+  if (!includeCatalog) return filled;
   const seen = new Set(filled.map((piece) => titleKey(piece.title)));
   const extra = scoresCatalog
     .filter((score) => score.scoreUrl && !seen.has(titleKey(score.title)))
@@ -142,7 +144,10 @@ export async function seedCatalogPieces({ choirId, userId, isAdmin = false } = {
   if (seedInFlight) return seedInFlight;
 
   seedInFlight = (async () => {
-    if (!choirId) return seedLocalCatalog(userId);
+    if (!choirId) return { seeded: [], source: "local" };
+
+    const scope = await loadChoirScope(supabase, choirId);
+    if (!scope.isCoraxalia) return { seeded: [], source: "supabase" };
 
     const { data: existingRows, error: listError } = await supabase
       .from("repertoire_pieces")
@@ -208,6 +213,7 @@ export async function seedCatalogPieces({ choirId, userId, isAdmin = false } = {
 }
 
 export async function listPieces(choirId, category) {
+  const scope = choirId ? await loadChoirScope(supabase, choirId) : { isCoraxalia: false };
   if (choirId) {
     const { data, error } = await supabase
       .from("repertoire_pieces")
@@ -216,23 +222,22 @@ export async function listPieces(choirId, category) {
       .order("title");
     if (!error && data && data.length > 0) {
       let pieces = withMissingCatalog(
-        withCatalogCategory(dedupeByTitle(data)),
-        choirId
+        scope.isCoraxalia ? withCatalogCategory(dedupeByTitle(data)) : dedupeByTitle(data),
+        choirId,
+        scope.isCoraxalia
       );
       if (category) pieces = pieces.filter((piece) => piece.category === category);
       return { pieces: sortByTitle(pieces), source: "supabase" };
     }
   }
 
-  let pieces = withCatalogCategory(
-    readLocal(PIECES_KEY).filter(
-      (p) => !choirId || p.choir_id === choirId || !p.choir_id
-    )
+  let pieces = readLocal(PIECES_KEY).filter(
+    (p) => choirId && p.choir_id === choirId
   );
+  if (scope.isCoraxalia) pieces = withCatalogCategory(pieces);
   if (category) pieces = pieces.filter((p) => p.category === category);
 
-  // If local is also empty, surface catalog titles so members still see the list
-  pieces = withMissingCatalog(pieces, choirId);
+  pieces = withMissingCatalog(pieces, choirId, scope.isCoraxalia);
   if (category) pieces = pieces.filter((piece) => piece.category === category);
 
   return { pieces: sortByTitle(dedupeByTitle(pieces)), source: "local" };
