@@ -49,23 +49,33 @@ export async function applyChoirIntent(supabase, userId) {
   }
 
   if (!choir) {
-    const { data: created, error: createError } = await supabase
-      .from("choirs")
-      .insert([{ name: intent.choirName }])
-      .select("id, name")
-      .single();
+    clearChoirIntent();
+    return { route: "/choose-choir" };
+  }
 
-    if (createError) {
-      console.error("Create choir error:", createError);
-      return null;
-    }
-    choir = created;
+  const { data: profile } = await supabase
+    .from("users")
+    .select("role, choir_id")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (intent.role === "admin") {
+    const alreadyAdmin =
+      profile?.role === "admin" && profile?.choir_id === choir.id;
+    clearChoirIntent();
+    if (alreadyAdmin) return { role: "admin", route: "/dashboard/admin" };
+    return { route: profile?.choir_id ? undefined : "/choose-choir" };
+  }
+
+  if (profile?.choir_id && profile.choir_id !== choir.id) {
+    clearChoirIntent();
+    return null;
   }
 
   const { error: updateError } = await supabase
     .from("users")
     .update({
-      role: intent.role,
+      role: "member",
       choir_id: choir.id,
     })
     .eq("id", userId);
@@ -78,8 +88,7 @@ export async function applyChoirIntent(supabase, userId) {
   clearChoirIntent();
 
   return {
-    role: intent.role,
-    route:
-      intent.role === "admin" ? "/dashboard/admin" : "/dashboard/member",
+    role: "member",
+    route: "/dashboard/member",
   };
 }

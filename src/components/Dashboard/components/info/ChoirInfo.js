@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { supabase } from "../../../../supabase/client";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 import { resolveChoirCopy } from "../../../../data/choirInfoCopy";
+import { loadChoirScope } from "../../../../utils/choirScope";
 import { Facebook, Instagram, Pencil, PlusCircle, Save, X } from "lucide-react";
 import ChoirSemicircle from "../ChoirSemicircle";
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
@@ -208,6 +209,7 @@ export default function ChoirInfo({ choirId: propChoirId }) {
       setUserRole(profile?.role || "member");
       const effectiveChoirId = propChoirId || profile?.choir_id;
       setChoirId(effectiveChoirId);
+      const scope = await loadChoirScope(supabase, effectiveChoirId);
 
       if (!effectiveChoirId) {
         setMembers([]);
@@ -247,7 +249,11 @@ export default function ChoirInfo({ choirId: propChoirId }) {
             .join("\n");
         }
         setChoirInfo(choir);
-        setCopies(resolveChoirCopy(choir, blocks.normas, equipoText));
+        setCopies(
+          resolveChoirCopy(choir, blocks.normas, equipoText, {
+            coraxaliaDefaults: scope.isCoraxalia,
+          })
+        );
       } else {
         setChoirInfo(null);
         setCopies(null);
@@ -318,7 +324,10 @@ export default function ChoirInfo({ choirId: propChoirId }) {
     if (!error && data) {
       setShowCreateModal(false);
       setChoirInfo(data);
-      setCopies(resolveChoirCopy(data, "", ""));
+      const scope = await loadChoirScope(supabase, choirId);
+      setCopies(
+        resolveChoirCopy(data, "", "", { coraxaliaDefaults: scope.isCoraxalia })
+      );
     } else {
       console.error("Error creating choir info:", error);
     }

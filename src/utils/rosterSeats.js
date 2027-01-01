@@ -1,4 +1,5 @@
 import { CORAXALIA_ROSTER } from "../data/coraxaliaMembers";
+import { loadChoirScope } from "./choirScope";
 
 /**
  * Assign a free roster seat of the member's cuerda.
@@ -11,6 +12,11 @@ export async function assignRosterSeat(
 ) {
   if (!supabase || !userId || !choirId || !cuerda) {
     return { seatId: null, reason: "missing_data" };
+  }
+
+  const scope = await loadChoirScope(supabase, choirId);
+  if (!scope.isCoraxalia) {
+    return { seatId: null, reason: "other_choir" };
   }
 
   const { data: me, error: meError } = await supabase

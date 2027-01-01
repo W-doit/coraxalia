@@ -6,6 +6,7 @@ import {
   isUpcomingRehearsal,
   sortByWhen,
 } from "../data/coraxaliaSchedule";
+import { loadChoirScope } from "./choirScope";
 
 export function parseRepertoire(value) {
   if (Array.isArray(value)) return value.filter(Boolean);
@@ -95,7 +96,10 @@ export function mergeProgramme({
 }
 
 export async function fetchChoirProgramme(choirId) {
-  if (!choirId) return mergeProgramme();
+  if (!choirId) {
+    return mergeProgramme({ jsEvents: [], jsRehearsals: [] });
+  }
+  const scope = await loadChoirScope(supabase, choirId);
   const [concertRes, rehearsalRes] = await Promise.all([
     supabase
       .from("concerts")
@@ -105,6 +109,8 @@ export async function fetchChoirProgramme(choirId) {
     supabase.from("rehearsals").select("*").eq("choir_id", choirId),
   ]);
   return mergeProgramme({
+    jsEvents: scope.isCoraxalia ? events : [],
+    jsRehearsals: scope.isCoraxalia ? rehearsals : [],
     dbConcerts: concertRes.error ? [] : concertRes.data || [],
     dbRehearsals: rehearsalRes.error ? [] : rehearsalRes.data || [],
   });

@@ -45,7 +45,7 @@ export default function AdminDashboard() {
   const [user, setUser] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [themeColor, setThemeColor] = useState(readStoredBrand());
-  const [choirName, setChoirName] = useState("Coraxalia");
+  const [choirName, setChoirName] = useState("");
   const [choirLogo, setChoirLogo] = useState("");
   const [brandReady, setBrandReady] = useState(false);
 
@@ -83,9 +83,17 @@ export default function AdminDashboard() {
 
   const { data: userData } = await supabase
     .from("users")
-    .select("id, username, role, image_url, nombre")
+    .select("id, username, role, choir_id, image_url, nombre")
     .eq("id", loggedUser.id)
     .single();
+
+  if (
+    (userData?.role !== "admin" && userData?.role !== "director") ||
+    !userData?.choir_id
+  ) {
+    navigate(userData?.choir_id ? "/dashboard/member" : "/choose-choir");
+    return;
+  }
 
   setUser(userData);
 
@@ -121,7 +129,7 @@ export default function AdminDashboard() {
 
   const brand = await fetchChoirBrand(supabase, loggedUser.id);
   if (brand) {
-    setChoirName(brand.name || "Coraxalia");
+    setChoirName(brand.name || "");
     setChoirLogo(brand.logoUrl || "");
   }
   setBrandReady(true);

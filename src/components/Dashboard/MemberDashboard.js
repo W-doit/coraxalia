@@ -40,7 +40,7 @@ function MemberDashboard({ user: initialUser }) {
   const [activeSection, setActiveSection] = useState("inicio");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [themeColor] = useState(readStoredBrand());
-  const [choirName, setChoirName] = useState("Coraxalia");
+  const [choirName, setChoirName] = useState("");
   const [choirLogo, setChoirLogo] = useState("");
   const [brandReady, setBrandReady] = useState(false);
   const navigate = useNavigate();
@@ -79,11 +79,20 @@ function MemberDashboard({ user: initialUser }) {
         return;
       }
 
+      if (data?.role === "admin" && data?.choir_id) {
+        navigate("/dashboard/admin");
+        return;
+      }
+      if (!data?.choir_id) {
+        navigate("/choose-choir");
+        return;
+      }
+
       setUser(data);
 
       const brand = await fetchChoirBrand(supabase, currentUser.id);
       if (brand) {
-        setChoirName(brand.name || "Coraxalia");
+        setChoirName(brand.name || "");
         setChoirLogo(brand.logoUrl || "");
       }
       setBrandReady(true);

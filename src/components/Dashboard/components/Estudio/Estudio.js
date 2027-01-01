@@ -13,8 +13,13 @@ import { readLocalScore } from "../../../../utils/localScores";
 import { SCORES_REFRESH_EVENT } from "../../../../utils/offlineData";
 import LocalScoreView from "../Repertoire/LocalScoreView";
 import { KEEP_SCORE_TITLE } from "../ScoreTitle";
+import { extractDriveFileId } from "../../../../data/scores";
+import { listPieces } from "../../../../utils/repertoireStore";
+import { loadChoirScope } from "../../../../utils/choirScope";
+import { getChoirIdForCurrentUser } from "../../../../utils/repertoireStore";
 
 export default function Estudio() {
+  const [library, setLibrary] = useState(studyLibrary);
   const [pieceTitle, setPieceTitle] = useState(studyLibrary[0]?.title || "");
   const [voice, setVoice] = useState("soprano");
   const [hasLocalScore, setHasLocalScore] = useState(false);
@@ -23,7 +28,7 @@ export default function Estudio() {
   );
 
   const piece =
-    studyLibrary.find((item) => item.title === pieceTitle) || studyLibrary[0];
+    library.find((item) => item.title === pieceTitle) || library[0];
   const practice = practiceAudio(piece, voice);
   const audioId = practice?.kind === "drive" ? practice.id : "";
   const youtubeId = practice?.kind === "youtube" ? practice.id : "";
@@ -48,6 +53,25 @@ export default function Estudio() {
         .eq("id", userId)
         .single();
       if (!cancelled && row?.cuerda) setVoice(voiceFromProfile(row.cuerda));
+
+      const ctx = await getChoirIdForCurrentUser();
+      const scope = await loadChoirScope(supabase, ctx?.choirId);
+      if (cancelled) return;
+      if (scope.isCoraxalia) {
+        setLibrary(studyLibrary);
+        setPieceTitle((current) => current || studyLibrary[0]?.title || "");
+        return;
+      }
+
+      const { pieces } = await listPieces(ctx?.choirId);
+      if (cancelled) return;
+      const ownLibrary = (pieces || []).map((item) => ({
+        title: item.title,
+        fileId: extractDriveFileId(item.drive_file_url) || item.id,
+        tracks: item.audios || {},
+      }));
+      setLibrary(ownLibrary);
+      setPieceTitle(ownLibrary[0]?.title || "");
     });
     return () => {
       cancelled = true;
@@ -104,7 +128,7 @@ export default function Estudio() {
             className={`mt-1 w-full border rounded-lg px-3 py-2 bg-white text-sm ${KEEP_SCORE_TITLE.className}`}
             translate={KEEP_SCORE_TITLE.translate}
           >
-            {studyLibrary.map((item) => (
+            {library.map((item) => (
               <option key={item.fileId} value={item.title} translate="no">
                 {item.title}
               </option>
