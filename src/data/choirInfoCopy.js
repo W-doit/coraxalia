@@ -102,47 +102,92 @@ function keepOr(value, fallback, known) {
   return text;
 }
 
+function looksEnglishChoirText(value) {
+  const text = String(value || "");
+  return (
+    text.includes("pamdemic") ||
+    text.includes("Coraxalia was formed") ||
+    text === CHOIR_COPY.en.description
+  );
+}
+
+function spanishDescription(choir, coraxaliaDefaults, spanish) {
+  const column = String(choir?.description || "").trim();
+  if (coraxaliaDefaults && (!column || looksEnglishChoirText(column))) {
+    return spanish.description || CHOIR_COPY.es.description;
+  }
+  return column || spanish.description || "";
+}
+
+function fillBlankDirector(copy, choir, coraxaliaDefaults) {
+  const next = { ...copy };
+  if (!String(next.director_name || "").trim() && String(choir?.director_name || "").trim()) {
+    next.director_name = choir.director_name;
+  }
+  if (!String(next.director_bio || "").trim() && String(choir?.director_bio || "").trim()) {
+    next.director_bio = choir.director_bio;
+  }
+  if (
+    coraxaliaDefaults &&
+    looksEnglishChoirText(next.description)
+  ) {
+    next.description = CHOIR_COPY.es.description;
+  }
+  return next;
+}
+
 export function resolveChoirCopy(choir, normas, equipo, { coraxaliaDefaults = false } = {}) {
   const saved = savedI18n(choir?.rules);
   const spanish = coraxaliaDefaults ? CHOIR_COPY.es : {};
   const english = coraxaliaDefaults ? CHOIR_COPY.en : {};
   return {
-    es: {
-      ...spanish,
-      name: choir?.name || spanish.name || "",
-      founded: choir?.founded || spanish.founded || "",
-      description: choir?.description || spanish.description || "",
-      rehearsal_day: coraxaliaDefaults
-        ? keepOr(choir?.rehearsal_day, CHOIR_COPY.es.rehearsal_day, ["jueves"])
-        : choir?.rehearsal_day || "",
-      rehearsal_time: coraxaliaDefaults
-        ? keepOr(choir?.rehearsal_time, CHOIR_COPY.es.rehearsal_time, ["17:30 a 20:00"])
-        : choir?.rehearsal_time || "",
-      rehearsal_location: coraxaliaDefaults
-        ? keepOr(choir?.rehearsal_location, CHOIR_COPY.es.rehearsal_location, [
-            "velez malaga",
-          ])
-        : choir?.rehearsal_location || "",
-      rehearsal_address: choir?.rehearsal_address || "",
-      normas: normas || spanish.normas || "",
-      equipo: equipo || spanish.equipo || "",
-      ...(saved?.es || {}),
-    },
-    en: {
-      ...english,
-      name: choir?.name || english.name || "",
-      founded: choir?.founded || english.founded || "",
-      description: coraxaliaDefaults
-        ? !String(choir?.description || "").trim() ||
-          String(choir.description).includes("pamdemic")
-          ? CHOIR_COPY.en.description
-          : String(choir.description).trim()
-        : choir?.description || "",
-      director_name:
-        String(choir?.director_name || "").trim() || english.director_name || "",
-      director_bio:
-        String(choir?.director_bio || "").trim() || english.director_bio || "",
-      ...(saved?.en || {}),
-    },
+    es: fillBlankDirector(
+      {
+        ...spanish,
+        name: choir?.name || spanish.name || "",
+        founded: choir?.founded || spanish.founded || "",
+        description: spanishDescription(choir, coraxaliaDefaults, spanish),
+        director_name:
+          String(choir?.director_name || "").trim() || spanish.director_name || "",
+        director_bio:
+          String(choir?.director_bio || "").trim() || spanish.director_bio || "",
+        rehearsal_day: coraxaliaDefaults
+          ? keepOr(choir?.rehearsal_day, CHOIR_COPY.es.rehearsal_day, ["jueves"])
+          : choir?.rehearsal_day || "",
+        rehearsal_time: coraxaliaDefaults
+          ? keepOr(choir?.rehearsal_time, CHOIR_COPY.es.rehearsal_time, ["17:30 a 20:00"])
+          : choir?.rehearsal_time || "",
+        rehearsal_location: coraxaliaDefaults
+          ? keepOr(choir?.rehearsal_location, CHOIR_COPY.es.rehearsal_location, [
+              "velez malaga",
+            ])
+          : choir?.rehearsal_location || "",
+        rehearsal_address: choir?.rehearsal_address || "",
+        normas: normas || spanish.normas || "",
+        equipo: equipo || spanish.equipo || "",
+        ...(saved?.es || {}),
+      },
+      choir,
+      coraxaliaDefaults
+    ),
+    en: fillBlankDirector(
+      {
+        ...english,
+        name: choir?.name || english.name || "",
+        founded: choir?.founded || english.founded || "",
+        description: coraxaliaDefaults
+          ? !String(choir?.description || "").trim() ||
+            String(choir.description).includes("pamdemic")
+            ? CHOIR_COPY.en.description
+            : String(choir.description).trim()
+          : choir?.description || "",
+        director_name:
+          String(choir?.director_name || "").trim() || english.director_name || "",
+        director_bio:
+          String(choir?.director_bio || "").trim() || english.director_bio || "",
+        ...(saved?.en || {}),
+      },
+      choir
+    ),
   };
 }

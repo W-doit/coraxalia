@@ -1,10 +1,10 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { supabase } from "../../supabase/client";
 import { useNavigate } from "react-router-dom";
 import { persistChoirLogo, uploadChoirLogoFile } from "../../utils/choirBrand";
 
 async function insertChoir(name, description) {
-  // The live choirs table may not have logo_url yet. The picture is saved after the row exists.
   return supabase
     .from("choirs")
     .insert([{ name, description }])
@@ -12,7 +12,30 @@ async function insertChoir(name, description) {
     .single();
 }
 
+function LanguageButtons() {
+  const { i18n } = useTranslation();
+  const current = String(i18n.language || "es").startsWith("en") ? "en" : "es";
+
+  return (
+    <div className="absolute top-4 right-4 flex gap-2">
+      {["es", "en"].map((code) => (
+        <button
+          key={code}
+          type="button"
+          onClick={() => i18n.changeLanguage(code)}
+          className={`rounded px-2 py-1 text-sm ${
+            current === code ? "bg-white text-red-600 font-semibold" : "bg-white/70 text-gray-700"
+          }`}
+        >
+          {code.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function CreateChoir() {
+  const { t } = useTranslation();
   const [choirName, setChoirName] = useState("");
   const [description, setDescription] = useState("");
   const [logoFile, setLogoFile] = useState(null);
@@ -30,7 +53,7 @@ export default function CreateChoir() {
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!logoFile) {
-      alert("Add the choir picture. It becomes the app icon.");
+      alert(t("register.needPicture"));
       return;
     }
 
@@ -39,7 +62,7 @@ export default function CreateChoir() {
     const user = session?.session?.user;
     if (!user) {
       setSaving(false);
-      alert("Log in before creating a choir.");
+      alert(t("register.needLogin"));
       return;
     }
 
@@ -47,7 +70,7 @@ export default function CreateChoir() {
 
     if (error || !choir?.id) {
       setSaving(false);
-      alert(error?.message || "The choir could not be created.");
+      alert(error?.message || t("register.createFailed"));
       return;
     }
 
@@ -63,10 +86,7 @@ export default function CreateChoir() {
 
     if (assignError || assigned?.choir_id !== choir.id || assigned?.role !== "admin") {
       setSaving(false);
-      alert(
-        assignError?.message ||
-          "The choir was created, but this account could not be made its admin."
-      );
+      alert(assignError?.message || t("register.adminFailed"));
       return;
     }
 
@@ -78,7 +98,7 @@ export default function CreateChoir() {
 
     if (!linked?.id || linked.id !== choir.id) {
       setSaving(false);
-      alert("This account was not linked to the new choir.");
+      alert(t("register.linkFailed"));
       return;
     }
 
@@ -87,7 +107,7 @@ export default function CreateChoir() {
       await persistChoirLogo(supabase, user.id, logoUrl);
     } catch (uploadError) {
       setSaving(false);
-      alert(uploadError.message || "The choir was created, but the picture could not be saved.");
+      alert(uploadError.message || t("register.pictureFailed"));
       navigate("/dashboard/admin");
       return;
     }
@@ -96,20 +116,21 @@ export default function CreateChoir() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-r from-red-400 to-orange-400 p-6">
+    <div className="relative min-h-screen flex items-center justify-center bg-gradient-to-r from-red-400 to-orange-400 p-6">
+      <LanguageButtons />
       <form
         onSubmit={handleCreate}
         className="bg-white p-8 rounded-2xl shadow-lg w-full max-w-md flex flex-col gap-4"
       >
         <h1 className="text-3xl font-bold text-center text-red-600 mb-4">
-          Create New Choir
+          {t("register.createTitle")}
         </h1>
 
         <input
           type="text"
           value={choirName}
           onChange={(e) => setChoirName(e.target.value)}
-          placeholder="Choir Name"
+          placeholder={t("register.choirName")}
           required
           className="border p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-400"
         />
@@ -117,14 +138,14 @@ export default function CreateChoir() {
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Description (optional)"
+          placeholder={t("register.descriptionOptional")}
           className="border p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400"
         />
 
         <label className="text-sm font-medium text-gray-700">
-          Choir picture
+          {t("register.picture")}
           <span className="block text-xs font-normal text-gray-500 mt-1">
-            This picture is the icon on the choir tab and on the installed app.
+            {t("register.pictureHint")}
           </span>
         </label>
         <input
@@ -137,7 +158,7 @@ export default function CreateChoir() {
         {logoPreview && (
           <img
             src={logoPreview}
-            alt="Choir logo"
+            alt={t("register.pictureAlt")}
             className="w-24 h-24 rounded-2xl object-cover border mx-auto"
           />
         )}
@@ -147,7 +168,7 @@ export default function CreateChoir() {
           disabled={saving}
           className="bg-red-500 hover:bg-red-600 text-white py-3 rounded-xl transition duration-300 disabled:opacity-60"
         >
-          {saving ? "Creating..." : "Create Choir"}
+          {saving ? t("register.creating") : t("register.createSubmit")}
         </button>
       </form>
     </div>

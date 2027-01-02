@@ -175,9 +175,9 @@ export default function ChoirInfo({ choirId: propChoirId }) {
     description: "",
     director_name: "",
     director_bio: "",
-    rehearsal_day: "Jueves y lunes",
+    rehearsal_day: "",
     rehearsal_time: "",
-    rehearsal_location: "Local de ensayo",
+    rehearsal_location: "",
     rehearsal_address: "",
   });
 
@@ -281,9 +281,9 @@ export default function ChoirInfo({ choirId: propChoirId }) {
       .update({
         name: spanish.name,
         founded: spanish.founded,
-        description: english.description,
+        description: spanish.description || english.description,
         director_name: spanish.director_name || english.director_name,
-        director_bio: english.director_bio,
+        director_bio: spanish.director_bio || english.director_bio,
         rehearsal_day: spanish.rehearsal_day,
         rehearsal_time: spanish.rehearsal_time,
         rehearsal_location: spanish.rehearsal_location,
@@ -322,12 +322,22 @@ export default function ChoirInfo({ choirId: propChoirId }) {
       .single();
 
     if (!error && data) {
-      setShowCreateModal(false);
-      setChoirInfo(data);
       const scope = await loadChoirScope(supabase, choirId);
-      setCopies(
-        resolveChoirCopy(data, "", "", { coraxaliaDefaults: scope.isCoraxalia })
-      );
+      const copies = resolveChoirCopy(data, "", "", {
+        coraxaliaDefaults: scope.isCoraxalia,
+      });
+      const { data: saved } = await supabase
+        .from("choir_info")
+        .update({
+          rules: { normas: "", equipo: "", i18n: copies },
+        })
+        .eq("choir_id", choirId)
+        .select()
+        .maybeSingle();
+
+      setShowCreateModal(false);
+      setChoirInfo(saved || data);
+      setCopies(copies);
     } else {
       console.error("Error creating choir info:", error);
     }
@@ -381,8 +391,8 @@ export default function ChoirInfo({ choirId: propChoirId }) {
               <div className="space-y-2">
                 {Object.keys(newChoirData).map((key) => (
                   <div key={key}>
-                    <label className="text-sm font-medium capitalize block mb-1">
-                      {key.replaceAll("_", " ")}:
+                    <label className="text-sm font-medium block mb-1">
+                      {t(`choirInfo.fields.${key}`)}
                     </label>
                     <input
                       className="border rounded w-full px-2 py-1 text-sm"

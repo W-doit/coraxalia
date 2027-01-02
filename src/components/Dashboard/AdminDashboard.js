@@ -285,7 +285,13 @@ export default function AdminDashboard() {
                   {user.nombre || user.username}
                 </span>
                 <span className="truncate text-sm text-white/70">
-                  {user.role}
+                  {t(
+                    user.role === "admin"
+                      ? "register.roleAdmin"
+                      : user.role === "director"
+                        ? "register.roleDirector"
+                        : "register.roleMember"
+                  )}
                 </span>
               </div>
             )}

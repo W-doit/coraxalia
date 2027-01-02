@@ -417,3 +417,15 @@ export function getPiecePreviewUrl(url) {
     (/^https?:\/\//i.test(String(url || "")) ? String(url) : null)
   );
 }
+
+export function scoreTitleKey(title) {
+  return normalize(title);
+}
+
+/** Uploaded or saved score for this choir, otherwise the built-in Drive score. */
+export function uploadedScoreUrl(pieces, title) {
+  const key = normalize(title);
+  if (!key) return "";
+  const found = (pieces || []).find((piece) => normalize(piece.title) === key);
+  return String(found?.drive_file_url || "").trim();
+}

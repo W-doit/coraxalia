@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../../../supabase/client";
-import { getDrivePreviewUrl } from "../../../../data/scores";
+import {
+  extractDriveFileId,
+  getPiecePreviewUrl,
+} from "../../../../data/scores";
 import {
   STUDY_VOICES,
   driveAudioUrl,
@@ -13,14 +16,42 @@ import { readLocalScore } from "../../../../utils/localScores";
 import { SCORES_REFRESH_EVENT } from "../../../../utils/offlineData";
 import LocalScoreView from "../Repertoire/LocalScoreView";
 import { KEEP_SCORE_TITLE } from "../ScoreTitle";
-import { extractDriveFileId } from "../../../../data/scores";
 import { listPieces } from "../../../../utils/repertoireStore";
 import { loadChoirScope } from "../../../../utils/choirScope";
 import { getChoirIdForCurrentUser } from "../../../../utils/repertoireStore";
 
+function youtubeIdFrom(value) {
+  const text = String(value || "");
+  const match = text.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]{6,})/i
+  );
+  return match?.[1] || "";
+}
+
+function trackValue(piece, voice) {
+  const tracks = piece?.tracks || {};
+  if (voice === "satb") return tracks.satb || tracks.mix || "";
+  return tracks[voice] || "";
+}
+
+function uploadedPractice(piece, voice) {
+  const raw = String(trackValue(piece, voice) || "").trim();
+  if (!raw) return practiceAudio(piece, voice);
+
+  const youtubeId = youtubeIdFrom(raw);
+  if (youtubeId) return { kind: "youtube", id: youtubeId, fullMix: false };
+
+  const driveId = extractDriveFileId(raw);
+  if (driveId) return { kind: "drive", id: driveId, fullMix: false };
+
+  if (/^https?:\/\//i.test(raw)) return { kind: "file", url: raw, fullMix: false };
+
+  return { kind: "drive", id: raw, fullMix: false };
+}
+
 export default function Estudio() {
-  const [library, setLibrary] = useState(studyLibrary);
-  const [pieceTitle, setPieceTitle] = useState(studyLibrary[0]?.title || "");
+  const [library, setLibrary] = useState([]);
+  const [pieceTitle, setPieceTitle] = useState("");
   const [voice, setVoice] = useState("soprano");
   const [hasLocalScore, setHasLocalScore] = useState(false);
   const [online, setOnline] = useState(
@@ -29,16 +60,21 @@ export default function Estudio() {
 
   const piece =
     library.find((item) => item.title === pieceTitle) || library[0];
-  const practice = practiceAudio(piece, voice);
+  const practice = piece ? uploadedPractice(piece, voice) : null;
   const audioId = practice?.kind === "drive" ? practice.id : "";
+  const audioFileUrl = practice?.kind === "file" ? practice.url : "";
   const youtubeId = practice?.kind === "youtube" ? practice.id : "";
   const previewUrl = piece
-    ? getDrivePreviewUrl(`https://drive.google.com/file/d/${piece.fileId}/view`)
+    ? getPiecePreviewUrl(piece.scoreUrl) ||
+      (piece.fileId
+        ? getPiecePreviewUrl(`https://drive.google.com/file/d/${piece.fileId}/view`)
+        : null)
     : null;
+  const localScoreId = piece?.fileId || "";
   const voiceLabel = STUDY_VOICES.find((item) => item.id === voice)?.label || voice;
   const sharedWith = audioId
     ? STUDY_VOICES.filter(
-        (item) => item.id !== voice && piece?.tracks?.[item.id] === audioId
+        (item) => item.id !== voice && trackValue(piece, item.id) === trackValue(piece, voice)
       ).map((item) => item.label)
     : [];
 
@@ -67,7 +103,8 @@ export default function Estudio() {
       if (cancelled) return;
       const ownLibrary = (pieces || []).map((item) => ({
         title: item.title,
-        fileId: extractDriveFileId(item.drive_file_url) || item.id,
+        scoreUrl: item.drive_file_url || "",
+        fileId: extractDriveFileId(item.drive_file_url) || "",
         tracks: item.audios || {},
       }));
       setLibrary(ownLibrary);
@@ -91,10 +128,10 @@ export default function Estudio() {
   useEffect(() => {
     let cancelled = false;
     setHasLocalScore(false);
-    if (!piece?.fileId) return undefined;
+    if (!localScoreId) return undefined;
 
     const showLocal = () => {
-      readLocalScore(piece.fileId).then((data) => {
+      readLocalScore(localScoreId).then((data) => {
         if (!cancelled) setHasLocalScore(Boolean(data));
       });
     };
@@ -105,7 +142,7 @@ export default function Estudio() {
       cancelled = true;
       window.removeEventListener(SCORES_REFRESH_EVENT, showLocal);
     };
-  }, [piece?.fileId]);
+  }, [localScoreId]);
 
   return (
     <div className="flex-1 space-y-4 pt-4 pb-3 sm:pb-4 md:pb-6">
@@ -129,7 +166,7 @@ export default function Estudio() {
             translate={KEEP_SCORE_TITLE.translate}
           >
             {library.map((item) => (
-              <option key={item.fileId} value={item.title} translate="no">
+              <option key={item.title} value={item.title} translate="no">
                 {item.title}
               </option>
             ))}
@@ -155,13 +192,13 @@ export default function Estudio() {
       </div>
 
       <div className="pr-3 sm:pr-4 md:pr-6">
-        {online && audioId ? (
+        {online && (audioId || audioFileUrl) ? (
           <div className="space-y-1">
             <audio
-              key={audioId}
+              key={audioId || audioFileUrl}
               controls
               preload="none"
-              src={driveAudioUrl(audioId)}
+              src={audioFileUrl || driveAudioUrl(audioId)}
               className="w-full"
             >
               Tu navegador no puede reproducir este audio.
@@ -199,9 +236,11 @@ export default function Estudio() {
           </div>
         ) : (
           <p className="text-sm text-gray-500">
-            {online
-              ? `No hay audio de ${voiceLabel} para esta pieza.`
-              : "Sin conexión: el audio no está disponible. La partitura guardada sí se puede ver."}
+            {library.length === 0
+              ? "Todavía no hay piezas en el repertorio."
+              : online
+                ? `No hay audio de ${voiceLabel} para esta pieza.`
+                : "Sin conexión: el audio no está disponible. La partitura guardada sí se puede ver."}
           </p>
         )}
       </div>
@@ -212,8 +251,8 @@ export default function Estudio() {
             Copia guardada en este dispositivo.
           </p>
         )}
-        {hasLocalScore && piece?.fileId ? (
-          <LocalScoreView fileId={piece.fileId} editing={false} />
+        {hasLocalScore && localScoreId ? (
+          <LocalScoreView fileId={localScoreId} editing={false} />
         ) : previewUrl && online ? (
           <iframe
             title={piece?.title || "Partitura"}
