@@ -4,8 +4,13 @@ import ScoreTitle, { KEEP_SCORE_TITLE } from "../ScoreTitle";
 export default function SongPicker({ songs, value, onChange }) {
   const addSong = (title) => {
     if (!title) return;
+    if (value.some((item) => item === title)) return;
     onChange([...value, title]);
   };
+
+  const available = songs.filter(
+    (song) => !value.some((title) => title === song.title)
+  );
 
   const move = (index, direction) => {
     const next = [...value];
@@ -32,7 +37,7 @@ export default function SongPicker({ songs, value, onChange }) {
         translate={KEEP_SCORE_TITLE.translate}
       >
         <option value="">Añadir una canción…</option>
-        {songs.map((song) => (
+        {available.map((song) => (
           <option key={song.id} value={song.title} translate="no">
             {song.title}
           </option>

@@ -270,7 +270,13 @@ function MemberDashboard({ user: initialUser }) {
                   {user.nombre || user.username}
                 </span>
                 <span className="truncate text-sm text-white/80">
-                  {user.role}
+                  {t(
+                    user.role === "admin"
+                      ? "register.roleAdmin"
+                      : user.role === "director"
+                        ? "register.roleDirector"
+                        : "register.roleMember"
+                  )}
                 </span>
               </div>
             )}
@@ -295,7 +301,7 @@ function MemberDashboard({ user: initialUser }) {
           onOpenConcerts={() => setActiveSection("conciertos")}
           onOpenScores={() => setActiveSection("repertorio")}
         />
-        <SectionContent />
+        {SectionContent()}
       </main>
     </div>
   );

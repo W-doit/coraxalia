@@ -10,6 +10,8 @@ import { supabase } from "../../../../supabase/client";
 import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 import ScoreLink from "../ScoreLink";
 import ScoreTitle from "../ScoreTitle";
+import { uploadedScoreUrl } from "../../../../data/scores";
+import { listPieces } from "../../../../utils/repertoireStore";
 
 function startOfDay(date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -56,6 +58,7 @@ export default function Inicio() {
   const visibleRehearsals = programme.rehearsals;
   const visibleEvents = programme.events;
   const [members, setMembers] = useState([]);
+  const [scorePieces, setScorePieces] = useState([]);
   const [loadingBirthdays, setLoadingBirthdays] = useState(true);
 
   useEffect(() => {
@@ -94,7 +97,9 @@ export default function Inicio() {
       const scope = await loadChoirScope(supabase, me.choir_id);
       if (!cancelled) setChoirName(scope.name || "");
       const merged = await fetchChoirProgramme(me.choir_id);
+      const { pieces } = await listPieces(me.choir_id);
       if (!cancelled) {
+        setScorePieces(pieces || []);
         setProgramme({
           rehearsals: merged.rehearsals,
           events: merged.events,
@@ -380,10 +385,15 @@ export default function Inicio() {
                           <p className="mt-2 text-xs text-amber-800">{evt.repertoireNote}</p>
                         )}
                         <ul className="mt-2 space-y-1 text-xs text-amber-900">
-                          {evt.repertoire.map((piece) => (
+                          {evt.repertoire
+                            .filter((piece, index, list) => list.indexOf(piece) === index)
+                            .map((piece) => (
                             <li key={piece} className="flex items-center gap-1">
                               <span className="text-amber-700">•</span>
-                              <ScoreLink title={piece} />
+                              <ScoreLink
+                                title={piece}
+                                url={uploadedScoreUrl(scorePieces, piece)}
+                              />
                               {isTrialPiece(evt, piece) && (
                                 <span className="text-amber-700">*</span>
                               )}

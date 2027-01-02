@@ -29,6 +29,7 @@ import { DATA_REFRESH_EVENT } from "../../../../utils/offlineData";
 import { parseRepertoire } from "../../../../utils/choirProgramme";
 import { loadChoirScope } from "../../../../utils/choirScope";
 import { listPieces } from "../../../../utils/repertoireStore";
+import { uploadedScoreUrl } from "../../../../data/scores";
 
 const scheduleAsConcerts = () =>
   scheduleEvents.map((evt) => ({
@@ -50,6 +51,16 @@ const scheduleAsConcerts = () =>
     tryPieces: evt.tryPieces || [],
     repertoireNote: evt.repertoireNote || "",
   }));
+
+function uniqueSongTitles(songs) {
+  const seen = new Set();
+  return (songs || []).filter((title) => {
+    const key = String(title || "").trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 function pad(value) {
   return String(value).padStart(2, "0");
@@ -178,6 +189,7 @@ export default function Conciertos() {
   const [formError, setFormError] = useState("");
   const [savingEvent, setSavingEvent] = useState(false);
   const [songs, setSongs] = useState([]);
+  const [scorePieces, setScorePieces] = useState([]);
   const [rehearsals, setRehearsals] = useState([]);
 
   const [isSmallScreen, setIsSmallScreen] = useState(
@@ -448,6 +460,7 @@ export default function Conciertos() {
       if (!userChoirId) return;
       fetchChoirMembers();
       fetchConcerts();
+      listPieces(userChoirId).then(({ pieces }) => setScorePieces(pieces || []));
     };
     window.addEventListener(DATA_REFRESH_EVENT, onRefresh);
     return () => window.removeEventListener(DATA_REFRESH_EVENT, onRefresh);
@@ -458,6 +471,8 @@ export default function Conciertos() {
     (async () => {
       await fetchChoirMembers();
       await fetchConcerts();
+      const { pieces } = await listPieces(userChoirId);
+      setScorePieces(pieces || []);
     })();
   }, [userChoirId, fetchChoirMembers, fetchConcerts]);
 
@@ -572,7 +587,7 @@ export default function Conciertos() {
       location: "",
       date: when.date,
       time: when.time,
-      songs: parseRepertoire(concert.repertoire),
+      songs: uniqueSongTitles(parseRepertoire(concert.repertoire)),
     });
     setFormError("");
     setShowForm(true);
@@ -590,7 +605,7 @@ export default function Conciertos() {
     setSavingEvent(true);
     setFormError("");
     const when = combineLocal(draft.date, draft.time);
-    const repertoire = JSON.stringify(draft.songs);
+    const repertoire = JSON.stringify(uniqueSongTitles(draft.songs));
     const table = formKind === "rehearsal" ? "rehearsals" : "concerts";
     const row =
       formKind === "rehearsal"
@@ -828,9 +843,12 @@ export default function Conciertos() {
               </p>
               {parseRepertoire(rehearsal.repertoire).length > 0 && (
                 <ol className="text-sm text-gray-800 list-decimal pl-5">
-                  {parseRepertoire(rehearsal.repertoire).map((title, index) => (
+                  {uniqueSongTitles(parseRepertoire(rehearsal.repertoire)).map((title, index) => (
                     <li key={`${title}-${index}`}>
-                      <ScoreTitle>{title}</ScoreTitle>
+                      <ScoreLink
+                        title={title}
+                        url={uploadedScoreUrl(scorePieces, title)}
+                      />
                     </li>
                   ))}
                 </ol>
@@ -918,14 +936,17 @@ export default function Conciertos() {
                           <ul className="space-y-1 text-sm">
                             {(() => {
                               try {
-                                return JSON.parse(concert.repertoire).map(
+                                return uniqueSongTitles(JSON.parse(concert.repertoire)).map(
                                   (p, i) => (
                                     <li
                                       key={i}
                                       className="flex items-center gap-1"
                                     >
                                       <span>•</span>
-                                      <ScoreLink title={p} />
+                                      <ScoreLink
+                                        title={p}
+                                        url={uploadedScoreUrl(scorePieces, p)}
+                                      />
                                       {isTrialPiece(concert, p) && (
                                         <span className="text-xs text-gray-500">*</span>
                                       )}

@@ -1,3 +1,13 @@
+# Notae
+
+## TODO
+
+- Allow more than one admin per choir. For now it is fine if a choir has several admins; tighten that later.
+- Leave `supabase/migrations/20270102001500_one_admin_per_choir.sql` unapplied while several admins are allowed. That script blocks a second admin.
+- Apply `supabase/migrations/20261213120000_programme_library.sql` on the live database if admin uploads, voice audios, rehearsal titles, or locked schedule edits still fail. This needs a Supabase login; the app code cannot apply it.
+- Apply `supabase/migrations/20261209183000_choir_alert_realtime.sql` if live alerts should update without waiting for the next poll. This also needs a Supabase login.
+- Add a Drive score and practice audio for Orobroy when those files exist. A new Drive search found no Orobroy folder, score, or audio. Until then the concert can show the title without a link.
+
 # Getting Started with Create React App
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
